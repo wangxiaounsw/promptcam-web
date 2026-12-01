@@ -13,6 +13,7 @@
  * 客户只是被动接收；真正留得住人的是反过来那条——他想讲什么能告诉我们。
  */
 
+import GoAdminIfSignedIn from "@/components/GoAdminIfSignedIn";
 import PhoneMock from "@/components/PhoneMock";
 
 /** 全站唯一的主按钮样式:绿色胶囊。页头、首屏、底部 CTA 都是它 */
@@ -68,6 +69,7 @@ function Feature({ title, children }: { title: string; children: React.ReactNode
 export default function Home() {
   return (
     <main>
+      <GoAdminIfSignedIn />
       {/* Hero。手机端顺序:标题 → 手机 → 正文和按钮,最抓眼的东西不藏在一屏半以下 */}
       <section className="relative mx-auto grid max-w-6xl gap-10 px-5 pb-20 pt-12 sm:px-6 md:grid-cols-2 md:items-center md:gap-x-14 md:gap-y-7 md:pb-24 md:pt-28">
         <div className="md:self-end">

@@ -154,7 +154,7 @@ ${
     : ''
 }
 <p style="margin:0">
-  <a href="https://app.fordexa.com/admin"
+  <a href="https://app.fordexa.com/admin/manage?view=applies"
      style="display:inline-block;background:#0f7b45;color:#fff;text-decoration:none;
             padding:12px 22px;border-radius:10px;font-weight:600">去后台处理</a>
 </p>`),
@@ -205,7 +205,7 @@ ${
     : ''
 }
 <p style="margin:0">
-  <a href="https://app.fordexa.com/admin"
+  <a href="https://app.fordexa.com/admin/manage?view=queue"
      style="display:inline-block;background:#0f7b45;color:#fff;text-decoration:none;
             padding:12px 22px;border-radius:10px;font-weight:600">去后台写稿</a>
 </p>`),
@@ -237,7 +237,7 @@ export function mailBugReport(opts: {
 </p>
 <div style="margin:0 0 20px;padding:14px;border:1px solid #e8ecea;border-radius:10px;white-space:pre-wrap">${esc(opts.message)}</div>
 <p style="margin:0">
-  <a href="https://app.fordexa.com/admin"
+  <a href="https://app.fordexa.com/admin/manage?view=feedback"
      style="display:inline-block;background:#0f7b45;color:#fff;text-decoration:none;
             padding:12px 22px;border-radius:10px;font-weight:600">去后台处理</a>
 </p>`),

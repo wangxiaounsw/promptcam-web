@@ -2,6 +2,7 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { useCallback, useEffect, useState, useRef } from 'react';
+import { studioToken } from '../api';
 import Avatar from '../Avatar';
 import ClaimsSection from './ClaimsSection';
 import FeedbackSection from './FeedbackSection';
@@ -157,6 +158,11 @@ export default function AdminPage() {
     useState<'clients' | 'bank' | 'queue' | 'orgs' | 'applies' | 'prompt' | 'claims' | 'feedback'>(
       'clients',
     );
+  // 邮件里的「去后台处理」带着 ?view=applies / queue / feedback：直接落在那一栏
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get('view');
+    if (v === 'applies' || v === 'queue' || v === 'feedback') setView(v);
+  }, []);
   const [industries, setIndustries] = useState<Industry[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [bank, setBank] = useState<BankIdea[]>([]);
@@ -176,6 +182,14 @@ export default function AdminPage() {
 
   useEffect(() => {
     let cancelled = false;
+    // 外壳已经验过登录：直接拿它的令牌开始取数据，不等 /api/admin/config（那一趟只为下面两个提醒和退出按钮）
+    studioToken()
+      .then((t) => {
+        if (cancelled || !t) return;
+        setToken(t);
+        setBooting(false);
+      })
+      .catch(() => {});
     fetch('/api/admin/config')
       .then((r) => r.json())
       .then(async (d: { url?: string; key?: string; mail?: boolean; hook?: boolean }) => {
@@ -191,7 +205,7 @@ export default function AdminPage() {
         setSupabase(client);
         const { data } = await client.auth.getSession();
         if (cancelled) return;
-        setToken(data.session?.access_token ?? null);
+        setToken((cur) => cur ?? data.session?.access_token ?? null);
         setBooting(false);
       })
       .catch(() => {
@@ -645,7 +659,7 @@ export default function AdminPage() {
   // ── 渲染 ──
   if (booting) return <main className="p-10 text-[var(--muted)]">…</main>;
 
-  if (configMissing || !supabase) {
+  if (!token && (configMissing || !supabase)) {
     return (
       <main className="mx-auto max-w-lg p-10">
         <div className={card}>

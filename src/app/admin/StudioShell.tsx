@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { StudioError, studioFetch, studioToken, type StudioMe } from './api';
 import Avatar from './Avatar';
 import FeedbackSheet from './FeedbackSheet';
+import { writeHomeHint } from './home-hint';
 import { OrgSelect, ViewingBanner } from './OrgSwitcher';
 import { MeContext, type StudioMeContext } from './studio-me';
 import { Toaster } from './ui';
@@ -74,9 +75,13 @@ export default function StudioShell({ children }: { children: ReactNode }) {
       bindUser(data.me.id); // 换了登录的人就丢掉上一个人的日历缓存
       setMe(data);
       setGate('open');
+      writeHomeHint(data.me.isAdmin ? 'admin' : 'member');
     } catch (e) {
       if (e instanceof StudioError && e.status === 401) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-      else setGate('closed');
+      else {
+        setGate('closed');
+        writeHomeHint(null);
+      }
     }
   }, [pathname, router]);
 
