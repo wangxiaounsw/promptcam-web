@@ -156,10 +156,19 @@ export async function shootOne(browser, { urls, quotes }, out) {
   return { ok: false, reason: lastReason };
 }
 
+/** 用本机装的 Chrome：Playwright 自带的 Chromium 会被 ATO 这类站按指纹 403（UA 改了也没用）；没装 Chrome 再退回自带的 */
+async function launch(chromium) {
+  try {
+    return await chromium.launch({ channel: 'chrome' });
+  } catch {
+    return chromium.launch();
+  }
+}
+
 /** 一批事实，按顺序截（同一个站别并发猛敲）。返回 { [n]: 结果 }，图在 outDir/<n>.png */
 export async function shootFacts(facts, outDir, log = () => {}) {
   const { chromium } = createRequire(import.meta.url)(PW);
-  const browser = await chromium.launch();
+  const browser = await launch(chromium);
   const results = {};
   try {
     for (const f of facts) {
@@ -176,7 +185,7 @@ export async function shootFacts(facts, outDir, log = () => {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : undefined; };
   const { chromium } = createRequire(import.meta.url)(PW);
-  const browser = await chromium.launch();
+  const browser = await launch(chromium);
   const r = await shootOne(browser, { urls: [arg('--url')], quotes: [arg('--quote')] }, arg('--out'));
   await browser.close();
   console.log(JSON.stringify(r));
