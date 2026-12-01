@@ -220,11 +220,15 @@ export default function ShowcasePage() {
     <label className={label}>{l}<input className={field} value={String(draft[k])} maxLength={max} onChange={(e) => edit(k, e.target.value)} /></label>
   );
 
-  const fromNotes = data.notes.filter((n) => n.title.trim()).map((n) => ({ id: n.id, title: n.title, date: n.date }));
+  // 竖版封面给手机那边，横版封面给视频频道那边（横版是制作台批量传上来的）
+  const tall = data.notes.filter((n) => !n.wide);
+  const wide = data.notes.filter((n) => n.wide);
+  const fromNotes = tall.filter((n) => n.title.trim()).map((n) => ({ id: n.id, title: n.title, date: n.date }));
   // 笔记不够一屏（8 条）时，用这家口播库里的稿子标题补上 —— 两三张封面看不出一个账号的样子
   const have = new Set(fromNotes.map((n) => n.title.trim()));
-  const extra = scriptTitles.filter((s) => !have.has(s.title.trim())).slice(0, Math.max(0, FULL_PAGE - data.notes.length));
-  const videos: ChannelVideo[] = [...fromNotes, ...extra];
+  const extra = scriptTitles.filter((s) => !have.has(s.title.trim())).slice(0, Math.max(0, FULL_PAGE - tall.length));
+  // 有传好的横版封面就用它们；没有才拿标题排
+  const videos: ChannelVideo[] = wide.length ? wide.map((n) => ({ id: n.id, title: n.title, date: n.date, image: n.url })) : [...fromNotes, ...extra];
   const yt = platform === 'yt';
   /** 竖版上传的封面不够一屏：剩下的拿稿子标题当场排 */
   const generated = !yt && extra.length > 0;
@@ -281,7 +285,12 @@ export default function ShowcasePage() {
               ))}
             </div>
           </section>
-          {(yt || generated) && (
+          {yt && wide.length > 0 && (
+            <p className="rounded-2xl bg-[var(--bg-raised)] p-4 text-[14px] leading-[1.6] text-[var(--muted)]">
+              右边是传好的 {wide.length} 张横版封面（制作台批量出图上传的），所以不用下面的风格设置。要换封面，在制作台改了标题重新上传。
+            </p>
+          )}
+          {((yt && wide.length === 0) || generated) && (
             <section className="flex flex-col gap-3 rounded-2xl bg-[var(--bg-raised)] p-4">
               <h2 className="text-[17px] font-bold">{yt ? '横版封面' : '竖版封面'}</h2>
               <div className={label}>主色
@@ -331,9 +340,9 @@ export default function ShowcasePage() {
             </section>
           )}
           <NotesEditor
-            notes={data.notes}
+            notes={tall}
             onData={(d) => setData((prev) => keepUrls(prev, { ...d, profile: prev?.profile ?? d.profile }, { avatar: false, bg: false }))}
-            onNotes={(notes) => setData((prev) => (prev ? { ...prev, notes } : prev))}
+            onNotes={(notes) => setData((prev) => (prev ? { ...prev, notes: [...notes, ...prev.notes.filter((n) => n.wide)] } : prev))}
           />
         </div>
         {yt ? (
@@ -352,7 +361,7 @@ export default function ShowcasePage() {
           </div>
         ) : (
           <div ref={phoneBox} className="flex flex-col items-center gap-3 lg:sticky lg:top-24">
-            <Phone profile={fromDraft(draft)} avatarUrl={data.avatarUrl} bgUrl={data.bgUrl} notes={data.notes} scale={scale} drafts={extra} look={look} people={look.person ? XIAOXIA : []} />
+            <Phone profile={fromDraft(draft)} avatarUrl={data.avatarUrl} bgUrl={data.bgUrl} notes={tall} scale={scale} drafts={extra} look={look} people={look.person ? XIAOXIA : []} />
             <p className="text-[12px] text-[var(--muted)]">预览示意，非小红书官方页面{generated ? '。封面是排出来的示例，人物是示例。' : ''}</p>
           </div>
         )}

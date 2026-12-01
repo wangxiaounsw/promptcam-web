@@ -22,7 +22,8 @@ export type ShowcaseProfile = {
 export type ShowcaseNoteMeta = { title: string; likes: string; date: string; isVideo: boolean };
 
 /** 接口返回给页面的样子：图片是一小时有效的签名链接 */
-export type ShowcaseNote = ShowcaseNoteMeta & { id: string; url: string };
+/** wide：横版封面（16:9，视频频道那边用）；不是就是竖版（3:4，手机那边用） */
+export type ShowcaseNote = ShowcaseNoteMeta & { id: string; url: string; wide: boolean };
 /** 当场排出来的封面长什么样（横版、竖版共用）：主色、风格、放不放人物。按公司存在 xhs_showcases.look 里 */
 export const COVER_STYLES = ['person', 'split', 'night', 'banner', 'dark', 'bold', 'number', 'frame'] as const;
 export type CoverStyle = (typeof COVER_STYLES)[number];

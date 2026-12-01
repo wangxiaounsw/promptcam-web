@@ -11,7 +11,8 @@ import Cover, { styleAt, type CoverStyle } from './Cover';
  */
 export const CHANNEL_WIDTH = 1280;
 
-export type ChannelVideo = { id: string; title: string; date: string };
+/** image：上传好的横版封面；没有就拿标题当场排（Cover.tsx） */
+export type ChannelVideo = { id: string; title: string; date: string; image?: string };
 
 type Props = {
   profile: ShowcaseProfile;
@@ -122,11 +123,16 @@ export default function YoutubeChannel({ profile: p, avatarUrl, bgUrl, videos, c
           {videos.length === 0 && <p className="col-span-4 py-10 text-center text-[15px] text-[#606060]">还没有内容。先在左边加几个标题，就会出现在这里。</p>}
           {videos.map((v, i) => {
             const s = styleAt(style, i);
-            const person = (s === 'person' || s === 'split' || s === 'night') && people.length ? people[personCount++ % people.length] : null;
+            const person = !v.image && (s === 'person' || s === 'split' || s === 'night') && people.length ? people[personCount++ % people.length] : null;
             return (
               <div key={v.id} className="flex flex-col gap-3">
                 <div className="relative">
-                  <Cover title={v.title} kicker={`第 ${videos.length - i} 期`} brand={p.name} color={color} style={s} person={person} />
+                  {v.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- signed storage links, no image optimisation
+                    <img src={v.image} alt="" loading="lazy" className="block aspect-video w-full rounded-xl object-cover" />
+                  ) : (
+                    <Cover title={v.title} kicker={`第 ${videos.length - i} 期`} brand={p.name} color={color} style={s} person={person} />
+                  )}
                   <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 py-0.5 text-[12px] font-medium text-white">{duration(v.title)}</span>
                 </div>
                 <div className="flex items-start gap-2">

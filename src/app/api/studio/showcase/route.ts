@@ -31,7 +31,7 @@ type Row = {
   name: string; red_id: string; ip: string; follows: string; fans: string; likes: string; bio: string;
   tags: string[]; collections: string[]; frame: string; avatar_path: string | null; bg_path: string | null; look: Record<string, unknown> | null;
 };
-type NoteRow = { id: string; image_path: string; title: string; likes: string; date_label: string; is_video: boolean };
+type NoteRow = { id: string; image_path: string; title: string; likes: string; date_label: string; is_video: boolean; is_wide: boolean };
 
 const toProfile = (r: Row | null): ShowcaseProfile =>
   r
@@ -54,7 +54,7 @@ async function load(orgId: string): Promise<ShowcaseData> {
   const db = admin();
   const [{ data: row }, { data: notes }] = await Promise.all([
     db.from('xhs_showcases').select('name, red_id, ip, follows, fans, likes, bio, tags, collections, frame, avatar_path, bg_path, look').eq('org_id', orgId).maybeSingle(),
-    db.from('xhs_showcase_notes').select('id, image_path, title, likes, date_label, is_video').eq('org_id', orgId).order('position').order('created_at'),
+    db.from('xhs_showcase_notes').select('id, image_path, title, likes, date_label, is_video, is_wide').eq('org_id', orgId).order('position').order('created_at'),
   ]);
   const r = (row as Row | null) ?? null;
   const list = (notes as NoteRow[] | null) ?? [];
@@ -75,7 +75,7 @@ async function load(orgId: string): Promise<ShowcaseData> {
     notes: list
       .map((n): ShowcaseNote | null => {
         const u = url(n.image_path);
-        return u ? { id: n.id, url: u, title: n.title, likes: n.likes, date: n.date_label, isVideo: n.is_video } : null;
+        return u ? { id: n.id, url: u, title: n.title, likes: n.likes, date: n.date_label, isVideo: n.is_video, wide: n.is_wide } : null;
       })
       .filter((n): n is ShowcaseNote => n !== null),
   };
