@@ -12,7 +12,7 @@ export const runtime = 'nodejs';
 /**
  * 审稿页（/confirm）。客户对着中英对照看口播稿：改某一句、点「确认这篇」。意见走备注接口（posts/[id]/notes）。
  * （/api/studio/review 是稿子页的「核对」，和这里无关。）
- *   GET   → 这家公司还没录的视频口播稿，切成一句一句
+ *   GET   → 这家公司里制作台送来审的（review_base 有值）、还没录的视频口播稿，切成一句一句
  *   PATCH { id, line, text }            → 换掉第 line 行英文（那一行中文清空，等制作台重翻）
  *   POST  { id, action: approve|unapprove } → 确认 / 取消确认。确认不锁稿
  * 都走 service key，所以每次都按 user.orgId 查；管理员切到这家公司时看到的和客户一样。
@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
   const db = admin();
   const [list, org, people] = await Promise.all([
     db.from('scripts').select(COLUMNS).eq('org_id', g.orgId).eq('kind', 'video').eq('status', 'ready')
-      .in('stage', ['draft', 'final']),
+      .in('stage', ['draft', 'final']).not('review_base', 'is', null),
     db.from('organizations').select('name').eq('id', g.orgId).maybeSingle(),
     peopleById([g.user.id]),
   ]);

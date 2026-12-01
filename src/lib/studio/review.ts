@@ -86,10 +86,13 @@ export function approvalState(approvedAt: string | null, approvedHash: string | 
   return approvedHash === bodyHash ? 'approved' : 'changed';
 }
 
-/** 审稿页只列还没录的视频口播稿，而且得有正文 */
-export function reviewable(row: { kind: string; status: string; stage: string; body: string }): boolean {
-  return row.kind === 'video' && row.status === 'ready' && (row.stage === 'draft' || row.stage === 'final')
-    && row.body.trim() !== '';
+/**
+ * 审稿页只列「制作台送来审的」稿子：review_base 有值（push.py 推送时写的），还没录的视频口播稿，有正文。
+ * 别的稿子（客户自己写的、工作台里生成的）正文不是一句一行，切开会乱，所以不进这一页。
+ */
+export function reviewable(row: { kind: string; status: string; stage: string; body: string; review_base: string | null }): boolean {
+  return row.review_base !== null && row.kind === 'video' && row.status === 'ready'
+    && (row.stage === 'draft' || row.stage === 'final') && row.body.trim() !== '';
 }
 
 /** 审稿页上的一篇（接口回给页面的样子） */

@@ -58,8 +58,9 @@ test('approvalState compares the approved fingerprint with the current body', ()
   assert.equal(approvalState('2026-12-01T00:00:00Z', 'old', 'h'), 'changed');
 });
 
-test('reviewable is unrecorded video scripts with text', () => {
-  const row = { kind: 'video', status: 'ready', stage: 'draft', body: 'x' };
+test('reviewable is unrecorded video scripts with text that the studio pushed for review', () => {
+  const row = { kind: 'video', status: 'ready', stage: 'draft', body: 'x', review_base: 'x' };
+  assert.ok(!reviewable({ ...row, review_base: null })); // not pushed for review: e.g. the client's own script
   assert.ok(reviewable(row));
   assert.ok(reviewable({ ...row, stage: 'final' }));
   assert.ok(!reviewable({ ...row, stage: 'recorded' }));

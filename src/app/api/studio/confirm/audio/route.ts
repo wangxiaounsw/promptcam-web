@@ -37,12 +37,14 @@ export async function POST(request: NextRequest) {
 
   const { data, error } = await admin()
     .from('scripts')
-    .select('id, org_id, body, kind, status, stage')
+    .select('id, org_id, body, kind, status, stage, review_base')
     .eq('id', body.id)
     .eq('org_id', user.orgId)
     .maybeSingle();
   if (error) return json({ error: '读取失败，稍后再试' }, 502);
-  const row = data as { id: string; org_id: string; body: string; kind: string; status: string; stage: string } | null;
+  const row = data as {
+    id: string; org_id: string; body: string; kind: string; status: string; stage: string; review_base: string | null;
+  } | null;
   if (!row || !reviewable(row)) return json({ error: '找不到这条稿子，刷新一下再试' }, 404);
 
   const block = toBlocks(row.body, null, null)[body.block as number];
