@@ -1,0 +1,69 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { approvalState, blankZhLine, countChanged, replaceLine, reviewable, toBlocks } from './review.ts';
+
+const BODY = 'One.\nTwo.\n\nEnd.';
+const ZH = '一。\n二。\n\n完。';
+
+test('toBlocks splits on blank lines and keeps raw line numbers', () => {
+  const blocks = toBlocks(BODY, ZH, BODY);
+  assert.deepEqual(blocks.map((b) => b.lines.map((l) => l.i)), [[0, 1], [3]]);
+  assert.deepEqual(blocks[0].lines[1], { i: 1, en: 'Two.', zh: '二。', before: null });
+  assert.equal(countChanged(blocks), 0);
+});
+
+test('toBlocks marks a line the client changed, with the pushed wording', () => {
+  const blocks = toBlocks('One.\nTwo!\n\nEnd.', ZH, BODY);
+  assert.equal(blocks[0].lines[1].before, 'Two.');
+  assert.equal(blocks[0].lines[0].before, null);
+  assert.equal(countChanged(blocks), 1);
+});
+
+test('toBlocks ignores zh and base that do not line up', () => {
+  const blocks = toBlocks(BODY, '一。\n二。', 'One.\nTwo.');
+  assert.deepEqual(blocks.flatMap((b) => b.lines.map((l) => [l.zh, l.before])), [['', null], ['', null], ['', null]]);
+  assert.equal(toBlocks(BODY, null, null)[1].lines[0].en, 'End.');
+});
+
+test('toBlocks tolerates CRLF and stray spaces', () => {
+  const blocks = toBlocks('One. \r\nTwo.\r\n\r\nEnd.', ZH, BODY);
+  assert.deepEqual(blocks.map((b) => b.lines.map((l) => l.en)), [['One.', 'Two.'], ['End.']]);
+  assert.equal(countChanged(blocks), 0);
+});
+
+test('replaceLine swaps one line and flattens the new text', () => {
+  assert.deepEqual(replaceLine(BODY, 1, '  Two,\n really. '), { value: 'One.\nTwo, really.\n\nEnd.', error: null });
+  assert.deepEqual(replaceLine(BODY, 3, 'Done.'), { value: 'One.\nTwo.\n\nDone.', error: null });
+});
+
+test('replaceLine refuses empty text, blank lines, bad indexes and over-long text', () => {
+  assert.ok(replaceLine(BODY, 1, '   ').error);
+  assert.ok(replaceLine(BODY, 1, 42).error);
+  assert.equal(replaceLine(BODY, 2, 'x').error, '找不到这一句，刷新一下再试'); // the blank separator
+  assert.ok(replaceLine(BODY, 9, 'x').error);
+  assert.ok(replaceLine(BODY, 1.5, 'x').error);
+  assert.equal(replaceLine(BODY, 1, 'x'.repeat(500)).error, null);
+  assert.ok(replaceLine(BODY, 1, 'x'.repeat(501)).error);
+});
+
+test('blankZhLine clears only the edited line, or drops zh that does not line up', () => {
+  assert.equal(blankZhLine(ZH, BODY, 1), '一。\n\n\n完。');
+  assert.equal(blankZhLine('一。', BODY, 1), null);
+  assert.equal(blankZhLine(null, BODY, 1), null);
+});
+
+test('approvalState compares the approved fingerprint with the current body', () => {
+  assert.equal(approvalState(null, null, 'h'), 'pending');
+  assert.equal(approvalState('2026-12-01T00:00:00Z', 'h', 'h'), 'approved');
+  assert.equal(approvalState('2026-12-01T00:00:00Z', 'old', 'h'), 'changed');
+});
+
+test('reviewable is unrecorded video scripts with text', () => {
+  const row = { kind: 'video', status: 'ready', stage: 'draft', body: 'x' };
+  assert.ok(reviewable(row));
+  assert.ok(reviewable({ ...row, stage: 'final' }));
+  assert.ok(!reviewable({ ...row, stage: 'recorded' }));
+  assert.ok(!reviewable({ ...row, status: 'archived' }));
+  assert.ok(!reviewable({ ...row, kind: 'image' }));
+  assert.ok(!reviewable({ ...row, body: '  ' }));
+});

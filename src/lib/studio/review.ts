@@ -1,0 +1,99 @@
+/**
+ * 审稿页的纯函数：把一篇口播稿切成「一句英文 + 一句中文」，换掉其中一句，判断确认状态。
+ * 不 import 任何只能在服务端用的东西。
+ *
+ * 行号约定：正文按 \n 切开后的下标，空行也占一个下标（空行是段和段之间的分隔）。
+ * body_zh、review_base 和正文行数一样时才一行对一行地用，对不上就当没有。
+ */
+
+type Result<T> = { value: T; error: null } | { value: null; error: string };
+
+export const REVIEW_LINE_MAX = 500;
+
+export type ReviewLine = {
+  /** 这句在正文里的行号 */
+  i: number;
+  en: string;
+  /** 中文对照；还没有（或客户刚改过、等重翻）是 '' */
+  zh: string;
+  /** 客户改过这句：推过来时的原句；没改过是 null */
+  before: string | null;
+};
+
+export type ReviewBlock = { lines: ReviewLine[] };
+
+const split = (text: string): string[] => text.replace(/\r\n/g, '\n').split('\n');
+
+/** 行数对得上才用，对不上回 null */
+function aligned(other: string | null | undefined, count: number): string[] | null {
+  if (typeof other !== 'string') return null;
+  const lines = split(other);
+  return lines.length === count ? lines : null;
+}
+
+/** 正文切成段（空行分段），每句带上中文和「改之前」 */
+export function toBlocks(body: string, zh: string | null, base: string | null): ReviewBlock[] {
+  const lines = split(body);
+  const zhLines = aligned(zh, lines.length);
+  const baseLines = aligned(base, lines.length);
+  const blocks: ReviewBlock[] = [];
+  let current: ReviewLine[] = [];
+  lines.forEach((raw, i) => {
+    const en = raw.trim();
+    if (!en) {
+      if (current.length) blocks.push({ lines: current });
+      current = [];
+      return;
+    }
+    const was = baseLines ? baseLines[i].trim() : en;
+    current.push({ i, en, zh: zhLines ? zhLines[i].trim() : '', before: was && was !== en ? was : null });
+  });
+  if (current.length) blocks.push({ lines: current });
+  return blocks;
+}
+
+export function countChanged(blocks: ReviewBlock[]): number {
+  return blocks.reduce((n, b) => n + b.lines.filter((l) => l.before !== null).length, 0);
+}
+
+/** 换掉第 i 行。新句子压成一行（换行变空格），不能空，不能太长；只能换有字的行 */
+export function replaceLine(body: string, i: number, raw: unknown): Result<string> {
+  if (typeof raw !== 'string') return { value: null, error: '句子不能为空' };
+  const text = raw.replace(/\s+/g, ' ').trim();
+  if (!text) return { value: null, error: '句子不能为空。想删掉这句，在下面的意见里告诉 Shawn' };
+  if ([...text].length > REVIEW_LINE_MAX) return { value: null, error: `一句最多 ${REVIEW_LINE_MAX} 个字符` };
+  const lines = split(body);
+  if (!Number.isInteger(i) || i < 0 || i >= lines.length || !lines[i].trim()) {
+    return { value: null, error: '找不到这一句，刷新一下再试' };
+  }
+  lines[i] = text;
+  return { value: lines.join('\n'), error: null };
+}
+
+/** 第 i 行英文改了：那一行中文清空（等制作台重翻）。中文对不上行数就整个不要了 */
+export function blankZhLine(zh: string | null, body: string, i: number): string | null {
+  const zhLines = aligned(zh, split(body).length);
+  if (!zhLines) return null;
+  zhLines[i] = '';
+  return zhLines.join('\n');
+}
+
+export type ApprovalState = 'pending' | 'approved' | 'changed';
+
+/** approved：确认的就是现在这一版；changed：确认过，之后正文又变了 */
+export function approvalState(approvedAt: string | null, approvedHash: string | null, bodyHash: string): ApprovalState {
+  if (!approvedAt) return 'pending';
+  return approvedHash === bodyHash ? 'approved' : 'changed';
+}
+
+/** 审稿页只列还没录的视频口播稿，而且得有正文 */
+export function reviewable(row: { kind: string; status: string; stage: string; body: string }): boolean {
+  return row.kind === 'video' && row.status === 'ready' && (row.stage === 'draft' || row.stage === 'final')
+    && row.body.trim() !== '';
+}
+
+/** 审稿页上的一篇（接口回给页面的样子） */
+export type ReviewScript = {
+  id: string; title: string; episode: number | null; recordBy: string | null;
+  state: ApprovalState; approvedAt: string | null; blocks: ReviewBlock[]; lines: number; changed: number;
+};
