@@ -1,20 +1,27 @@
 'use client';
 
-import type { ShowcaseNote, ShowcaseProfile } from '@/lib/studio/showcase';
+import type { ShowcaseLook, ShowcaseNote, ShowcaseProfile } from '@/lib/studio/showcase';
+import Cover, { styleAt } from './Cover';
 import s from './phone.module.css';
 
 /** 小红书「我」页面的样子，装在 iPhone 17 Pro Max 里。只负责画，不取数据 */
 
 const FRAME_COLOR: Record<ShowcaseProfile['frame'], string> = { orange: '#D9692E', blue: '#2F3B55', silver: '#CFD2D6' };
 
-type Props = { profile: ShowcaseProfile; avatarUrl: string | null; bgUrl: string | null; notes: ShowcaseNote[]; scale: number };
+type Props = {
+  profile: ShowcaseProfile; avatarUrl: string | null; bgUrl: string | null; notes: ShowcaseNote[]; scale: number;
+  /** 上传的封面不够一屏时，拿这些标题当场排竖版封面（Cover.tsx）跟在后面，让主页有东西看 */
+  drafts?: { id: string; title: string }[];
+  look?: ShowcaseLook;
+  people?: string[];
+};
 
 const Svg = ({ d, size = 24 }: { d: string; size?: number }) => (
   <svg className={s.ico} viewBox="0 0 24 24" style={{ width: size, height: size }} aria-hidden="true"><path d={d} /></svg>
 );
 const LOCK = 'M7 11h10a2 2 0 012 2v6a2 2 0 01-2 2H7a2 2 0 01-2-2v-6a2 2 0 012-2zM8 11V8a4 4 0 018 0v3';
 
-export default function Phone({ profile: p, avatarUrl, bgUrl, notes, scale }: Props) {
+export default function Phone({ profile: p, avatarUrl, bgUrl, notes, scale, drafts = [], look, people = [] }: Props) {
   const av = avatarUrl ? `url(${JSON.stringify(avatarUrl)})` : undefined;
   return (
     <div
@@ -76,7 +83,8 @@ export default function Phone({ profile: p, avatarUrl, bgUrl, notes, scale }: Pr
               {p.collections.map((c) => <div key={c}><Svg d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" size={17} />{c}</div>)}
             </div>
             <div className={s.feed}>
-              {notes.length === 0 && <div className={s.empty}>还没有笔记。在左边上传封面，就会出现在这里。</div>}
+              {notes.length === 0 && drafts.length === 0 && <div className={s.empty}>还没有笔记。在左边上传封面，就会出现在这里。</div>}
+
               {notes.map((n) => (
                 <div key={n.id} className={s.card}>
                   <div className={s.cv}>
@@ -95,6 +103,23 @@ export default function Phone({ profile: p, avatarUrl, bgUrl, notes, scale }: Pr
                   </div>
                 </div>
               ))}
+              {look && drafts.map((d, i) => {
+                const st = styleAt(look.style, i);
+                return (
+                  <div key={d.id} className={s.card}>
+                    {/* 不套 s.cv：那个类给里面的 img 加灰底和 3:4，会套到人物图上 */}
+                    <div>
+                      <Cover vertical title={d.title} kicker={`第 ${drafts.length - i} 期`} brand={p.name} color={look.color} style={st} person={people.length ? people[i % people.length] : null} />
+                    </div>
+                    <div className={s.tt}>{d.title}</div>
+                    <div className={s.au}>
+                      <i className={s.auAv} style={{ backgroundImage: av }} />
+                      <div className={s.who}>{p.name}</div>
+                      <span className={s.lk}>赞</span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

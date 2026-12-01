@@ -122,7 +122,7 @@ export default function YoutubeChannel({ profile: p, avatarUrl, bgUrl, videos, c
           {videos.length === 0 && <p className="col-span-4 py-10 text-center text-[15px] text-[#606060]">还没有内容。先在左边加几个标题，就会出现在这里。</p>}
           {videos.map((v, i) => {
             const s = styleAt(style, i);
-            const person = s === 'person' && people.length ? people[personCount++ % people.length] : null;
+            const person = (s === 'person' || s === 'split' || s === 'night') && people.length ? people[personCount++ % people.length] : null;
             return (
               <div key={v.id} className="flex flex-col gap-3">
                 <div className="relative">

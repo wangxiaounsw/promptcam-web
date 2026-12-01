@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { keepUrls, splitList, type ShowcaseData, type ShowcaseProfile } from '@/lib/studio/showcase';
+import { DEFAULT_LOOK, cleanLook, keepUrls, splitList, type ShowcaseData, type ShowcaseLook, type ShowcaseProfile } from '@/lib/studio/showcase';
 import { errorText, send, studioFetch, studioHeaders, studioToken } from '../api';
 import type { StudioScript } from '../api';
 import { useStudioMe } from '../studio-me';
 import { showToast } from '../ui';
-import { STYLE_NAME, type CoverStyle } from './Cover';
+import Cover, { COVER_STYLES, STYLE_NAME } from './Cover';
 import NotesEditor from './NotesEditor';
 import Phone from './Phone';
 import { uploadImage, type ImageKind } from './upload';
@@ -17,17 +17,18 @@ import YoutubeChannel, { CHANNEL_WIDTH, type ChannelVideo } from './YoutubeChann
  * 左边改名字、简介、头像、背景和笔记封面，右边跟着变；文字停笔一会儿自动保存。
  * 给客户演示「我帮你做之后主页是什么样」，也用来比较不同的封面排在一起的效果。
  *
- * 横版的封面不用上传：拿标题 + 主色 + 风格 + 人物当场排（Cover.tsx）。标题用这家的笔记标题，
+ * 封面可以不上传：拿标题 + 主色 + 风格 + 人物当场排（Cover.tsx）。横版一直是排出来的；
+ * 竖版在这家一张封面都没上传时也排出来，上传了就用上传的。标题用这家的笔记标题，
  * 一条笔记都没有就用这家口播库里的稿子标题。人物默认是 Fordexa 自己的数字人小夏（占位），签约后换成客户本人。
- * 横版的主色、风格、放不放人物，这一版只记在这台电脑的浏览器里（按公司分开），还没存进数据库。
+ * 主色、风格、放不放人物和主页文字一样，存在正在看的这家公司名下（xhs_showcases.look），这家公司的人打开看到的是同一份。
  */
 
 type Platform = 'xhs' | 'yt';
-type YtLook = { color: string; style: CoverStyle | 'mix'; person: boolean };
-const DEFAULT_LOOK: YtLook = { color: '#1F5FBF', style: 'mix', person: true };
+type Saving = 'idle' | 'saving' | 'saved' | 'failed';
+/** 一屏放几张封面才看得出账号的样子 */
+const FULL_PAGE = 8;
 const SWATCHES = ['#1F5FBF', '#12936B', '#E67D12', '#6A3FA0', '#C8372D', '#14171d'];
 const XIAOXIA = ['pointing', 'finger-up', 'thinking', 'arms-crossed'].map((n) => `/showcase/xiaoxia/${n}.png`);
-const HEX = /^#[0-9a-f]{6}$/i;
 
 function readLocal<T>(key: string, fallback: T): T {
   try {
@@ -93,7 +94,8 @@ export default function ShowcasePage() {
   const phoneBox = useRef<HTMLDivElement>(null);
   const scale = usePhoneScale(phoneBox);
   const [platform, setPlatform] = useState<Platform>('xhs');
-  const [look, setLook] = useState<YtLook>(DEFAULT_LOOK);
+  const [look, setLook] = useState<ShowcaseLook>(DEFAULT_LOOK);
+  const [saving, setSaving] = useState<Saving>('idle');
   const [scriptTitles, setScriptTitles] = useState<ChannelVideo[]>([]);
   const channelBox = useRef<HTMLDivElement>(null);
   const channelScale = useChannelScale(channelBox, platform === 'yt' && Boolean(data));
@@ -101,20 +103,12 @@ export default function ShowcasePage() {
 
   useEffect(() => {
     setPlatform(readLocal<{ platform: Platform }>('showcase-platform', { platform: 'xhs' }).platform === 'yt' ? 'yt' : 'xhs');
-    const saved = readLocal<YtLook>(lookKey, DEFAULT_LOOK);
-    setLook({ ...saved, color: HEX.test(saved.color) ? saved.color : DEFAULT_LOOK.color });
-  }, [lookKey]);
+  }, []);
 
   const pickPlatform = (p: Platform) => {
     setPlatform(p);
     writeLocal('showcase-platform', { platform: p });
   };
-  const changeLook = (patch: Partial<YtLook>) =>
-    setLook((cur) => {
-      const next = { ...cur, ...patch };
-      writeLocal(lookKey, next);
-      return next;
-    });
 
   // 这家一条笔记都没有时，横版用口播库里的稿子标题（比如制作台推过来的那几集）
   useEffect(() => {
@@ -128,6 +122,17 @@ export default function ShowcasePage() {
       .then((d) => {
         setData(d);
         setDraft(toDraft(d.profile));
+        if (d.look) {
+          setLook(d.look);
+          return;
+        }
+        // 这家还没存过封面设置：之前只记在这台电脑上的那份（上一版）搬进数据库
+        const old = window.localStorage.getItem(lookKey);
+        if (old) {
+          const moved = cleanLook(readLocal(lookKey, DEFAULT_LOOK));
+          setLook(moved);
+          save({ look: moved });
+        }
       })
       .catch((e) => showToast(errorText(e)));
   }, []);
@@ -136,14 +141,36 @@ export default function ShowcasePage() {
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const latest = useRef<Draft | null>(null);
   latest.current = draft;
-  const saveProfile = (d: Draft) => {
-    dirty.current = false;
+  const pending = useRef(0);
+  const save = (body: { profile?: ShowcaseProfile; look?: ShowcaseLook }, onFail?: () => void) => {
+    pending.current += 1;
+    setSaving('saving');
     queue.current = queue.current
-      .then(() => studioFetch('/api/studio/showcase', send('PATCH', { profile: fromDraft(d) })))
+      .then(() => studioFetch('/api/studio/showcase', send('PATCH', body)))
+      .then(() => {
+        pending.current -= 1;
+        if (pending.current === 0) setSaving('saved');
+      })
       .catch((e) => {
-        dirty.current = true; // 下次再改时一起重试
+        pending.current -= 1;
+        setSaving('failed');
+        onFail?.();
         showToast(errorText(e));
       });
+  };
+  const saveProfile = (d: Draft) => {
+    dirty.current = false;
+    save({ profile: fromDraft(d) }, () => {
+      dirty.current = true; // 下次再改时一起重试
+    });
+  };
+  // 封面设置：点一下就存（拖颜色时等手停下来）
+  const lookTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const changeLook = (patch: Partial<ShowcaseLook>) => {
+    const next = { ...look, ...patch };
+    setLook(next);
+    if (lookTimer.current) clearTimeout(lookTimer.current);
+    lookTimer.current = setTimeout(() => save({ look: next }), patch.color ? 500 : 0);
   };
   useEffect(() => {
     if (!draft || !dirty.current || !draft.name.trim()) return;
@@ -194,8 +221,14 @@ export default function ShowcasePage() {
   );
 
   const fromNotes = data.notes.filter((n) => n.title.trim()).map((n) => ({ id: n.id, title: n.title, date: n.date }));
-  const videos: ChannelVideo[] = fromNotes.length ? fromNotes : scriptTitles;
+  // 笔记不够一屏（8 条）时，用这家口播库里的稿子标题补上 —— 两三张封面看不出一个账号的样子
+  const have = new Set(fromNotes.map((n) => n.title.trim()));
+  const extra = scriptTitles.filter((s) => !have.has(s.title.trim())).slice(0, Math.max(0, FULL_PAGE - data.notes.length));
+  const videos: ChannelVideo[] = [...fromNotes, ...extra];
   const yt = platform === 'yt';
+  /** 竖版上传的封面不够一屏：剩下的拿稿子标题当场排 */
+  const generated = !yt && extra.length > 0;
+  const sample = videos[0]?.title || '标题会排在这里，两三行最好看';
 
   return (
     <div className="flex flex-col gap-4">
@@ -216,7 +249,10 @@ export default function ShowcasePage() {
           ))}
         </div>
         <p className="w-full text-[14px] text-[var(--muted)]">
-          {ctx?.viewing?.name ?? ''} 的{yt ? '视频频道' : '小红书主页'}做出来是什么样。{yt ? '横版封面是用标题、主色和风格当场排出来的，不用上传。' : '改完自动保存，这家公司的人都能看到。'}
+          {ctx?.viewing?.name ?? ''} 的{yt ? '视频频道' : '小红书主页'}做出来是什么样。改完自动保存在 {ctx?.viewing?.name ?? '这家公司'} 名下，这家公司的人打开看到的是同一份。
+          <span role="status" className={`ml-2 font-semibold ${saving === 'failed' ? 'text-[var(--record)]' : 'text-[var(--accent)]'}`}>
+            {saving === 'saving' ? '保存中…' : saving === 'saved' ? '✓ 已保存' : saving === 'failed' ? '没存上，再改一下会重试' : ''}
+          </span>
         </p>
       </div>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,440px)_1fr]">
@@ -245,9 +281,9 @@ export default function ShowcasePage() {
               ))}
             </div>
           </section>
-          {yt && (
+          {(yt || generated) && (
             <section className="flex flex-col gap-3 rounded-2xl bg-[var(--bg-raised)] p-4">
-              <h2 className="text-[17px] font-bold">横版封面</h2>
+              <h2 className="text-[17px] font-bold">{yt ? '横版封面' : '竖版封面'}</h2>
               <div className={label}>主色
                 <div className="flex flex-wrap items-center gap-2">
                   {SWATCHES.map((c) => (
@@ -264,18 +300,33 @@ export default function ShowcasePage() {
                   <input type="color" aria-label="自己挑一个主色" value={look.color} onChange={(e) => changeLook({ color: e.target.value })} className="h-9 w-12 cursor-pointer rounded-lg border border-[var(--line)] bg-transparent" />
                 </div>
               </div>
-              <label className={label}>风格
-                <select className={field} value={look.style} onChange={(e) => changeLook({ style: e.target.value as YtLook['style'] })}>
-                  {(Object.keys(STYLE_NAME) as (keyof typeof STYLE_NAME)[]).map((k) => <option key={k} value={k}>{STYLE_NAME[k]}</option>)}
-                </select>
-              </label>
+              <div className={label}>风格（{COVER_STYLES.length} 种，点一个整页都换；「混排」是轮着用）
+                <div className={`grid gap-2 ${yt ? 'grid-cols-3' : 'grid-cols-4'}`}>
+                  {(['mix', ...COVER_STYLES] as const).map((k, i) => (
+                    <button
+                      key={k}
+                      type="button"
+                      aria-pressed={look.style === k}
+                      onClick={() => changeLook({ style: k })}
+                      className={`flex flex-col gap-1 overflow-hidden rounded-xl border-2 p-1 text-left ${look.style === k ? 'border-[var(--accent)]' : 'border-[var(--line)]'}`}
+                    >
+                      {k === 'mix' ? (
+                        <span className="grid w-full place-items-center rounded-lg bg-[var(--bg)] text-[13px] font-bold text-[var(--ink)]" style={{ aspectRatio: yt ? '16 / 9' : '3 / 4' }}>轮着用</span>
+                      ) : (
+                        <Cover vertical={!yt} title={sample} kicker={`第 ${i} 期`} brand={draft.name} color={look.color} style={k} person={look.person ? XIAOXIA[i % XIAOXIA.length] : null} />
+                      )}
+                      <span className="truncate px-1 text-[12px] text-[var(--ink)]">{STYLE_NAME[k]}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
               <label className="flex items-center gap-2 text-[14px]">
                 <input type="checkbox" checked={look.person} onChange={(e) => changeLook({ person: e.target.checked })} className="h-4 w-4 accent-[var(--accent)]" />
                 封面上放人物（现在是示例人物小夏，签约后换成客户本人）
               </label>
               <p className="text-[13px] leading-[1.6] text-[var(--muted)]">
-                标题用的是{fromNotes.length ? '下面这些笔记的标题' : scriptTitles.length ? '这家口播库里的稿子标题' : '下面笔记的标题（现在还没有）'}。
-                主色、风格这几项暂时只记在这台电脑上。
+                封面是用标题、主色和风格当场排出来的，不用上传。标题先用下面笔记的标题，不够 {FULL_PAGE} 条时用这家口播库里的稿子标题补上。
+                {!yt && '竖版里你上传的真封面排在前面，排出来的跟在后面。'}
               </p>
             </section>
           )}
@@ -301,8 +352,8 @@ export default function ShowcasePage() {
           </div>
         ) : (
           <div ref={phoneBox} className="flex flex-col items-center gap-3 lg:sticky lg:top-24">
-            <Phone profile={fromDraft(draft)} avatarUrl={data.avatarUrl} bgUrl={data.bgUrl} notes={data.notes} scale={scale} />
-            <p className="text-[12px] text-[var(--muted)]">预览示意，非小红书官方页面</p>
+            <Phone profile={fromDraft(draft)} avatarUrl={data.avatarUrl} bgUrl={data.bgUrl} notes={data.notes} scale={scale} drafts={extra} look={look} people={look.person ? XIAOXIA : []} />
+            <p className="text-[12px] text-[var(--muted)]">预览示意，非小红书官方页面{generated ? '。封面是排出来的示例，人物是示例。' : ''}</p>
           </div>
         )}
       </div>

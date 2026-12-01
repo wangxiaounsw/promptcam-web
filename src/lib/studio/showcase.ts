@@ -23,7 +23,22 @@ export type ShowcaseNoteMeta = { title: string; likes: string; date: string; isV
 
 /** 接口返回给页面的样子：图片是一小时有效的签名链接 */
 export type ShowcaseNote = ShowcaseNoteMeta & { id: string; url: string };
-export type ShowcaseData = { profile: ShowcaseProfile; avatarUrl: string | null; bgUrl: string | null; notes: ShowcaseNote[] };
+/** 当场排出来的封面长什么样（横版、竖版共用）：主色、风格、放不放人物。按公司存在 xhs_showcases.look 里 */
+export const COVER_STYLES = ['person', 'split', 'night', 'banner', 'dark', 'bold', 'number', 'frame'] as const;
+export type CoverStyle = (typeof COVER_STYLES)[number];
+export type ShowcaseLook = { color: string; style: CoverStyle | 'mix'; person: boolean };
+export const DEFAULT_LOOK: ShowcaseLook = { color: '#1F5FBF', style: 'mix', person: true };
+
+/** 什么都能喂进来（数据库里的旧值、页面发来的）：认得的留下，不认得的回到默认 */
+export function cleanLook(input: unknown): ShowcaseLook {
+  const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const color = typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color) ? o.color.toLowerCase() : DEFAULT_LOOK.color.toLowerCase();
+  const style = o.style === 'mix' || (COVER_STYLES as readonly unknown[]).includes(o.style) ? (o.style as ShowcaseLook['style']) : DEFAULT_LOOK.style;
+  return { color, style, person: typeof o.person === 'boolean' ? o.person : DEFAULT_LOOK.person };
+}
+
+/** look 是 null：这家还没存过封面设置 */
+export type ShowcaseData = { profile: ShowcaseProfile; look: ShowcaseLook | null; avatarUrl: string | null; bgUrl: string | null; notes: ShowcaseNote[] };
 
 export const SHOWCASE_LIMITS = {
   name: 24,

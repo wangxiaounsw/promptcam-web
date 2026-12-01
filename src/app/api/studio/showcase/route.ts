@@ -4,6 +4,7 @@ import { PRIVATE_BUCKET, putPrivate, removePrivate } from '@/lib/studio/audio';
 import { json, requireStudioUser, type StudioUser } from '@/lib/studio/server';
 import {
   FRAMES,
+  cleanLook,
   SHOWCASE_LIMITS,
   emptyProfile,
   imageExt,
@@ -28,7 +29,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Row = {
   name: string; red_id: string; ip: string; follows: string; fans: string; likes: string; bio: string;
-  tags: string[]; collections: string[]; frame: string; avatar_path: string | null; bg_path: string | null;
+  tags: string[]; collections: string[]; frame: string; avatar_path: string | null; bg_path: string | null; look: Record<string, unknown> | null;
 };
 type NoteRow = { id: string; image_path: string; title: string; likes: string; date_label: string; is_video: boolean };
 
@@ -52,7 +53,7 @@ async function gate(request: NextRequest): Promise<{ user: StudioUser; orgId: st
 async function load(orgId: string): Promise<ShowcaseData> {
   const db = admin();
   const [{ data: row }, { data: notes }] = await Promise.all([
-    db.from('xhs_showcases').select('name, red_id, ip, follows, fans, likes, bio, tags, collections, frame, avatar_path, bg_path').eq('org_id', orgId).maybeSingle(),
+    db.from('xhs_showcases').select('name, red_id, ip, follows, fans, likes, bio, tags, collections, frame, avatar_path, bg_path, look').eq('org_id', orgId).maybeSingle(),
     db.from('xhs_showcase_notes').select('id, image_path, title, likes, date_label, is_video').eq('org_id', orgId).order('position').order('created_at'),
   ]);
   const r = (row as Row | null) ?? null;
@@ -68,6 +69,7 @@ async function load(orgId: string): Promise<ShowcaseData> {
   const url = (p: string | null | undefined) => (p ? signed.find((s) => s.path === p)?.signedUrl ?? null : null);
   return {
     profile: toProfile(r),
+    look: r?.look && Object.keys(r.look).length ? cleanLook(r.look) : null,
     avatarUrl: url(r?.avatar_path),
     bgUrl: url(r?.bg_path),
     notes: list
@@ -93,12 +95,12 @@ export async function GET(request: NextRequest) {
   return respond(g.orgId);
 }
 
-/** 改主页文字 / 笔记标题点赞 / 笔记顺序：{ profile?, notes?: [{ id, title?, likes?, date?, isVideo? }], order?: [id] }。
+/** 改主页文字 / 封面设置 / 笔记标题点赞 / 笔记顺序：{ profile?, look?: { color, style, person }, notes?: [{ id, title?, likes?, date?, isVideo? }], order?: [id] }。
  *  只回 { ok }：页面自己改显示，不用每次重签几十张图（慢了会在刷新时被取消） */
 export async function PATCH(request: NextRequest) {
   const g = await gate(request);
   if (g instanceof Response) return g;
-  let body: { profile?: Partial<ShowcaseProfile>; notes?: unknown; order?: unknown };
+  let body: { profile?: Partial<ShowcaseProfile>; look?: unknown; notes?: unknown; order?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -111,6 +113,16 @@ export async function PATCH(request: NextRequest) {
     const { error } = await db
       .from('xhs_showcases')
       .upsert({ org_id: g.orgId, ...toRow(v.value), updated_at: new Date().toISOString(), updated_by: g.user.id }, { onConflict: 'org_id' });
+    if (error) return json({ error: '保存失败' }, 502);
+  }
+  if (body.look !== undefined) {
+    // 封面设置单独一列：这家还没有主页那一行时，先用默认的主页文字建一行
+    const look = cleanLook(body.look);
+    const stamp = { updated_at: new Date().toISOString(), updated_by: g.user.id };
+    const { data: has } = await db.from('xhs_showcases').select('org_id').eq('org_id', g.orgId).maybeSingle();
+    const { error } = has
+      ? await db.from('xhs_showcases').update({ look, ...stamp }).eq('org_id', g.orgId)
+      : await db.from('xhs_showcases').insert({ org_id: g.orgId, ...toRow(emptyProfile()), look, ...stamp });
     if (error) return json({ error: '保存失败' }, 502);
   }
   if (Array.isArray(body.notes)) {
