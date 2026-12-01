@@ -5,8 +5,9 @@ import { errorText, send, studioFetch } from '../api';
 import { showToast } from '../ui';
 
 /**
- * 写稿提示词：我所在公司那条（初期会常改，所以放在「我的」里好找）。
- * 保存 = 新存一版，旧版留在历史里，可以看每版改了什么、为什么。
+ * 写稿提示词：我所在公司那条。平时收着（一行说明 + 「看提示词」）；展开是只读的，
+ * 点「修改」才能改，点「保存」才生效（Shawn 2026-12-02：客户能看能改，但不能手一滑就改了）。
+ * 保存 = 新存一版，立刻生效，旧版留在历史里；客户存的会给 Fordexa 发一封带改动的邮件。
  */
 type PromptVersion = { id: string; status: string; body: string; note: string | null; created_at: string };
 type Info = {
@@ -25,6 +26,8 @@ export default function PromptCard() {
   const [draft, setDraft] = useState('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   const load = () =>
     studioFetch<Info>('/api/studio/prompt')
@@ -42,7 +45,8 @@ export default function PromptCard() {
     try {
       await studioFetch('/api/studio/prompt', send('PUT', { body: draft, note }));
       setNote('');
-      showToast('已存成新的一版');
+      setEditing(false);
+      showToast('保存了，下次写稿就用这一版');
       await load();
     } catch (e) {
       showToast(errorText(e));
@@ -60,27 +64,45 @@ export default function PromptCard() {
         <h2 className="text-base font-bold">写稿提示词</h2>
         <span className="text-[13px] text-[var(--muted)]">{info.name} · {SOURCE[info.source]}</span>
       </div>
-      {info.source !== 'org' && (
-        <p className="text-[14px] text-[var(--muted)]">现在用的是{SOURCE[info.source]}那份。在这里改了存下来，就成了本公司专属的。</p>
+      <p className="text-[14px] leading-relaxed text-[var(--muted)]">
+        写稿子时照着这份要求写：语气、长度、哪些话不能说。
+        {info.source !== 'org' && `现在用的是${SOURCE[info.source]}那份，改了保存就成了本公司专属的。`}
+      </p>
+      {!open && (
+        <button type="button" onClick={() => setOpen(true)} className="mt-2 h-11 rounded-xl border-[1.5px] border-[#8A9690] px-4 text-[15px] font-medium">看提示词</button>
       )}
-      <textarea
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        aria-label="写稿提示词"
-        className="mt-2 h-80 w-full resize-y rounded-2xl border-[1.5px] border-[#8A9690] bg-white p-3 text-[14px] leading-relaxed outline-none focus:border-[var(--accent)]"
-      />
-      <input
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        placeholder="版本说明：这版改了什么、为什么（选填）"
-        className="mt-2 h-14 w-full rounded-2xl border-[1.5px] border-[#8A9690] bg-white px-4 text-[15px] outline-none focus:border-[var(--accent)]"
-      />
-      <div className="mt-2 flex gap-2.5">
-        <button type="button" onClick={() => setDraft(info.prompt)} disabled={!changed} className="h-14 flex-1 rounded-2xl border-[1.5px] border-[#8A9690] text-[17px] font-medium disabled:opacity-40">撤销修改</button>
-        <button type="button" onClick={save} disabled={!changed || saving || !info.hasOrg} className="h-14 flex-1 rounded-2xl bg-[var(--accent)] text-[17px] font-bold text-white disabled:opacity-40">
-          {saving ? '保存中…' : '存成新的一版'}
-        </button>
-      </div>
+      {open && !editing && (
+        <>
+          <pre className="mt-2 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-2xl bg-[var(--bg)] p-3 font-sans text-[14px] leading-relaxed">{info.prompt}</pre>
+          <div className="mt-2 flex gap-2.5">
+            <button type="button" onClick={() => setOpen(false)} className="h-12 flex-1 rounded-2xl border-[1.5px] border-[#8A9690] text-[16px] font-medium">收起</button>
+            <button type="button" onClick={() => { setDraft(info.prompt); setEditing(true); }} disabled={!info.hasOrg} className="h-12 flex-1 rounded-2xl border-[1.5px] border-[var(--accent)] text-[16px] font-bold text-[var(--accent)] disabled:opacity-40">修改</button>
+          </div>
+        </>
+      )}
+      {open && editing && (
+        <>
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            aria-label="写稿提示词"
+            className="mt-2 h-80 w-full resize-y rounded-2xl border-[1.5px] border-[#8A9690] bg-white p-3 text-[14px] leading-relaxed outline-none focus:border-[var(--accent)]"
+          />
+          <input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="这次改了什么、为什么（选填）"
+            className="mt-2 h-14 w-full rounded-2xl border-[1.5px] border-[#8A9690] bg-white px-4 text-[15px] outline-none focus:border-[var(--accent)]"
+          />
+          <div className="mt-2 flex gap-2.5">
+            <button type="button" onClick={() => { setDraft(info.prompt); setNote(''); setEditing(false); }} className="h-14 flex-1 rounded-2xl border-[1.5px] border-[#8A9690] text-[17px] font-medium">不改了</button>
+            <button type="button" onClick={save} disabled={!changed || saving || !info.hasOrg} className="h-14 flex-1 rounded-2xl bg-[var(--accent)] text-[17px] font-bold text-white disabled:opacity-40">
+              {saving ? '保存中…' : '保存'}
+            </button>
+          </div>
+          <p className="mt-2 text-[13px] text-[var(--muted)]">保存后马上生效，旧的一版留在下面的历史版本里，随时能换回去。</p>
+        </>
+      )}
       {!info.hasOrg && <p className="mt-2 text-[13px] text-[var(--record)]">你还没挂公司，提示词没地方存。</p>}
 
       {info.history.length > 0 && (
@@ -95,7 +117,7 @@ export default function PromptCard() {
                 </div>
                 {h.note && <p className="mt-1 text-[var(--muted)]">{h.note}</p>}
                 {h.status !== 'active' && (
-                  <button type="button" onClick={() => setDraft(h.body)} className="h-11 font-medium text-[var(--accent)]">把这版放进编辑框</button>
+                  <button type="button" onClick={() => { setDraft(h.body); setOpen(true); setEditing(true); }} className="h-11 font-medium text-[var(--accent)]">换回这一版（放进编辑框，点保存才生效）</button>
                 )}
               </li>
             ))}

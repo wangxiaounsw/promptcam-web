@@ -243,3 +243,38 @@ export function mailBugReport(opts: {
 </p>`),
   });
 }
+
+/** 客户改了自己公司的写稿提示词：告诉 Fordexa 谁改的、改了哪几行（删的划掉，加的标绿） */
+export function mailPromptChanged(opts: {
+  company: string;
+  by: string;
+  note: string | null;
+  lines: { kind: 'same' | 'add' | 'del'; text: string }[];
+}): Promise<boolean> {
+  if (!ADMIN) return Promise.resolve(false);
+  const changed = opts.lines.filter((l) => l.kind !== 'same');
+  const rows = changed
+    .slice(0, 60)
+    .map((l) =>
+      l.kind === 'add'
+        ? `<div style="margin:0 0 4px;padding:6px 10px;background:#e7f5ec;border-radius:6px;white-space:pre-wrap">＋ ${esc(l.text)}</div>`
+        : `<div style="margin:0 0 4px;padding:6px 10px;background:#fbeaea;border-radius:6px;white-space:pre-wrap;text-decoration:line-through;color:#8a4a4a">－ ${esc(l.text)}</div>`,
+    )
+    .join('');
+  return send({
+    to: ADMIN,
+    subject: `【提示词改了】${opts.company} · ${opts.by}`,
+    html: shell(`
+<p style="margin:0 0 6px;font-size:13px;color:#0f7b45;font-weight:700">写稿提示词有新的一版</p>
+<h1 style="margin:0 0 6px;font-size:20px;line-height:1.4">${esc(opts.company)}</h1>
+<p style="margin:0 0 14px;font-size:13px;color:#55605a">${esc(opts.by)} 改的，已经生效。改了 ${changed.length} 行${changed.length > 60 ? '（下面只列前 60 行）' : ''}。</p>
+${opts.note ? `<p style="margin:0 0 14px;padding-left:14px;border-left:3px solid #e8ecea;color:#55605a">${esc(opts.note)}</p>` : ''}
+<div style="margin:0 0 20px;font-size:14px;line-height:1.6">${rows || '<span style="color:#55605a">内容没有变，只是重新存了一次。</span>'}</div>
+<p style="margin:0">
+  <a href="https://app.fordexa.com/admin/me"
+     style="display:inline-block;background:#0f7b45;color:#fff;text-decoration:none;
+            padding:12px 22px;border-radius:10px;font-weight:600">去看这一版</a>
+</p>
+<p style="margin:14px 0 0;font-size:13px;color:#55605a">要退回去：在后台切到这家公司，「我的」→ 写稿提示词 → 历史版本里挑一版，保存。</p>`),
+  });
+}

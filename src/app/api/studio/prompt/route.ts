@@ -1,8 +1,10 @@
 import type { NextRequest } from 'next/server';
 import { admin } from '@/lib/auth';
 import { DEFAULT_PROMPT } from '@/lib/draft-prompt';
+import { mailPromptChanged } from '@/lib/mail';
 import { promptHistory, savePrompt, scriptPrompt } from '@/lib/prompts';
 import { FACT_RULES } from '@/lib/studio/fact-rules';
+import { diffLines } from '@/lib/studio/prompt-diff';
 import { json, requireStudioUser } from '@/lib/studio/server';
 
 export const runtime = 'nodejs';
@@ -47,6 +49,7 @@ export async function PUT(request: NextRequest) {
     .select('name, industry')
     .eq('id', user.orgId)
     .maybeSingle();
+  const before = await scriptPrompt(user.orgId).then((p) => p.prompt).catch(() => '');
   try {
     const saved = await savePrompt({
       step: 'write_script',
@@ -57,6 +60,10 @@ export async function PUT(request: NextRequest) {
       note,
       userId: user.id,
     });
+    // 客户自己改的才发信；管理员（Shawn）改的不用通知自己。发不出去不影响保存
+    if (!user.isAdmin) {
+      await mailPromptChanged({ company: (org?.name as string) ?? '本公司', by: user.email, note, lines: diffLines(before, text) }).catch(() => false);
+    }
     return json({ ok: true, version: saved });
   } catch (e) {
     return json({ error: (e as Error).message }, 502);
