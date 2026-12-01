@@ -1,0 +1,406 @@
+{
+ "generated": "2026-11-04T02:17:37.770Z",
+ "items": [
+  {
+   "code": "K01",
+   "comp": "kit-bignum-tfn",
+   "kind": "cover",
+   "group": "模板封面",
+   "name": "大数字",
+   "purpose": "没给银行税号 / 利息先扣 47%（ATO · 银行存款利息）",
+   "file": "K01.jpg"
+  },
+  {
+   "code": "K02",
+   "comp": "kit-bars-first-home",
+   "kind": "cover",
+   "group": "模板封面",
+   "name": "横条",
+   "purpose": "5% 首付买房 / 你那个州上限多少（政府 5% 首付计划）",
+   "file": "K02.jpg"
+  },
+  {
+   "code": "K03",
+   "comp": "kit-compare-firb",
+   "kind": "cover",
+   "group": "模板封面",
+   "name": "左右对比",
+   "purpose": "同一套 $100 万新房 / 没 PR 多掏 $10.56 万（FIRB · 外国买家附加印花税）",
+   "file": "K03.jpg"
+  },
+  {
+   "code": "K04",
+   "comp": "kit-timeline-cgt",
+   "kind": "cover",
+   "group": "模板封面",
+   "name": "时间线",
+   "purpose": "CGT 大改？ / 现在卖还是老规则（CGT 改革 · 已立法）",
+   "file": "K04.jpg"
+  },
+  {
+   "code": "K05",
+   "comp": "kit-doc-8503",
+   "kind": "cover",
+   "group": "模板封面",
+   "name": "文件截图",
+   "purpose": "签证上这一条 / 落地后不能转签（旅游签 · 内政部）",
+   "file": "K05.jpg"
+  },
+  {
+   "code": "K06",
+   "comp": "kit-poster-deadline",
+   "kind": "cover",
+   "group": "模板封面",
+   "name": "海报大字",
+   "purpose": "自己报税的人 / 10 月 31 日前（报税截止 · ATO）",
+   "file": "K06.jpg"
+  },
+  {
+   "code": "K07",
+   "comp": "kit-ladder-mls",
+   "kind": "cover",
+   "group": "模板封面",
+   "name": "阶梯",
+   "purpose": "没买私保 / 收入过线要多交（Medicare levy surcharge · 2025–26）",
+   "file": "K07.jpg"
+  },
+  {
+   "code": "K08",
+   "comp": "kit-map-crime",
+   "kind": "cover",
+   "group": "模板封面",
+   "name": "地图",
+   "purpose": "犯罪率最高的区 / 为什么总是这两个（维州犯罪统计 CSA）",
+   "file": "K08.jpg"
+  },
+  {
+   "code": "K09",
+   "comp": "kit-doc-payg",
+   "kind": "cover",
+   "group": "模板封面",
+   "name": "图片标注",
+   "purpose": "收到这封信 / 金额其实可以改（ATO · PAYG instalment）",
+   "file": "K09.jpg"
+  },
+  {
+   "code": "P01",
+   "comp": "photo-split-deadline",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "头两边大字（小夏）",
+   "purpose": "报税 / 必看 — 10 月 31 日前 / 〈自己报税先做这件事〉",
+   "file": "P01.jpg"
+  },
+  {
+   "code": "P02",
+   "comp": "photo-number-tfn",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "头后大数字（小夏）",
+   "purpose": "47% — 没给银行税号 / 利息先被扣 47%",
+   "file": "P02.jpg"
+  },
+  {
+   "code": "P03",
+   "comp": "photo-chips-mes",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "标签排（小夏）",
+   "purpose": "每年白交的 2% / 其实能退",
+   "file": "P03.jpg"
+  },
+  {
+   "code": "P04",
+   "comp": "photo-point-first-home",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "手指标签（小夏）",
+   "purpose": "5% 首付上车 / 你那个州上限多少",
+   "file": "P04.jpg"
+  },
+  {
+   "code": "P05",
+   "comp": "photo-shawn-split-deadline",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "头两边大字（Shawn 实拍）",
+   "purpose": "报税 / 必看 — 10 月 31 日前 / 〈自己报税先做这件事〉",
+   "file": "P05.jpg"
+  },
+  {
+   "code": "P06",
+   "comp": "photo-shawn-number-tfn",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "头后大数字（Shawn 实拍）",
+   "purpose": "47% — 没给银行税号 / 利息先被扣 47%",
+   "file": "P06.jpg"
+  },
+  {
+   "code": "P07",
+   "comp": "photo-shawn-chips-mes",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "标签排（Shawn 实拍）",
+   "purpose": "每年白交的 2% / 其实能退",
+   "file": "P07.jpg"
+  },
+  {
+   "code": "P08",
+   "comp": "photo-shawn-point-first-home",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "手指标签（Shawn 实拍）",
+   "purpose": "5% 首付上车 / 你那个州上限多少",
+   "file": "P08.jpg"
+  },
+  {
+   "code": "P09",
+   "comp": "photo-shawn-number-parents",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "头后大数字（Shawn 实拍）",
+   "purpose": "42 年 — 父母移民 / 官方说要等 42 年",
+   "file": "P09.jpg"
+  },
+  {
+   "code": "P10",
+   "comp": "photo-shawn-split-qa",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "头两边大字（Shawn 实拍）",
+   "purpose": "答疑 / 时间 — 评论区问得最多的 / 〈5 个问题，我去官网查〉",
+   "file": "P10.jpg"
+  },
+  {
+   "code": "P11",
+   "comp": "photo-shawn-split-deadline-font",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "头两边大字（Shawn 实拍 · 换字体）",
+   "purpose": "报税 / 必看 — 10 月 31 日前 / 〈自己报税先做这件事〉",
+   "file": "P11.jpg"
+  },
+  {
+   "code": "P12",
+   "comp": "photo-shawn-split-qa-font",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "头两边大字（Shawn 实拍 · 换字体）",
+   "purpose": "答疑 / 时间 — 评论区问得最多的 / 〈5 个问题，我去官网查〉",
+   "file": "P12.jpg"
+  },
+  {
+   "code": "P13",
+   "comp": "photo-shawn-number-tfn-font",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "头后大数字（Shawn 实拍 · 换字体）",
+   "purpose": "47% — 没给银行税号 / 利息先被扣 47%",
+   "file": "P13.jpg"
+  },
+  {
+   "code": "P14",
+   "comp": "photo-shawn-number-parents-font",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "头后大数字（Shawn 实拍 · 换字体）",
+   "purpose": "42 年 — 父母移民 / 官方说要等 42 年",
+   "file": "P14.jpg"
+  },
+  {
+   "code": "P15",
+   "comp": "photo-shawn-chips-mes-font",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "标签排（Shawn 实拍 · 换字体）",
+   "purpose": "每年白交的 2% / 其实能退",
+   "file": "P15.jpg"
+  },
+  {
+   "code": "P16",
+   "comp": "photo-shawn-point-first-home-font",
+   "kind": "cover",
+   "group": "实拍封面",
+   "name": "手指标签（Shawn 实拍 · 换字体）",
+   "purpose": "5% 首付上车 / 你那个州上限多少",
+   "file": "P16.jpg"
+  },
+  {
+   "code": "T01",
+   "comp": "c-tr-cut",
+   "kind": "video",
+   "group": "转场",
+   "name": "对照：硬切",
+   "purpose": "人全屏直接切到分屏，什么都不做。用来和下面几种比较",
+   "file": "T01.mp4",
+   "poster": "T01.jpg",
+   "frames": 75
+  },
+  {
+   "code": "T02",
+   "comp": "c-tr-push",
+   "kind": "video",
+   "group": "转场",
+   "name": "人 → 分屏：推下去",
+   "purpose": "人像整块往下缩进下方，素材面板从上面滑下来。最常用的一种：讲到数据时用",
+   "file": "T02.mp4",
+   "poster": "T02.jpg",
+   "frames": 90
+  },
+  {
+   "code": "T03",
+   "comp": "c-tr-back",
+   "kind": "video",
+   "group": "转场",
+   "name": "分屏 → 人：推回来",
+   "purpose": "上一种倒过来：面板收上去，人像回到全屏。数据讲完、回到口播时用",
+   "file": "T03.mp4",
+   "poster": "T03.jpg",
+   "frames": 75
+  },
+  {
+   "code": "T04",
+   "comp": "c-tr-card",
+   "kind": "video",
+   "group": "转场",
+   "name": "卡片展开成分屏",
+   "purpose": "先有一张卡片叠在人像上，然后卡片长大成为上半屏，人像被推到下面。适合先抛一个数字、再展开讲",
+   "file": "T04.mp4",
+   "poster": "T04.jpg",
+   "frames": 90
+  },
+  {
+   "code": "T05",
+   "comp": "c-tr-band",
+   "kind": "video",
+   "group": "转场",
+   "name": "人 → 分屏：黄条扫过",
+   "purpose": "一条品牌黄从上往下扫，扫过的地方变成新版式。比推下去更有节奏感，像新闻节目",
+   "file": "T05.mp4",
+   "poster": "T05.jpg",
+   "frames": 90
+  },
+  {
+   "code": "T06",
+   "comp": "c-tr-pip",
+   "kind": "video",
+   "group": "转场",
+   "name": "人 → 全屏图表 + 小窗",
+   "purpose": "按你的意见改了：图表一开始就铺在人后面，只有人缩成右下角小窗（440）；人缩完以后图表才开始动",
+   "file": "T06.mp4",
+   "poster": "T06.jpg",
+   "frames": 110
+  },
+  {
+   "code": "T07",
+   "comp": "c-tr-chart",
+   "kind": "video",
+   "group": "转场",
+   "name": "人 → 全屏图表（卷帘）",
+   "purpose": "按你的意见改了：图表面板像卷帘一样从上面拉下来，把人整个盖住。适合纯数据段落，声音继续",
+   "file": "T07.mp4",
+   "poster": "T07.jpg",
+   "frames": 100
+  },
+  {
+   "code": "T08",
+   "comp": "c-tr-chapter",
+   "kind": "video",
+   "group": "转场",
+   "name": "章节卡",
+   "purpose": "黄色整屏卡片带章节号和标题滑上来，停 0.8 秒再滑走，露出下一段。一条视频最多两三次",
+   "file": "T08.mp4",
+   "poster": "T08.jpg",
+   "frames": 110
+  },
+  {
+   "code": "E01",
+   "comp": "c-e-section",
+   "kind": "video",
+   "group": "口播效果",
+   "name": "子标题",
+   "purpose": "左上角小标签，整段一直在，告诉观众现在讲的是哪一部分。黄底编号 + 黑底标题",
+   "file": "E01.mp4",
+   "poster": "E01.jpg",
+   "frames": 90
+  },
+  {
+   "code": "E02",
+   "comp": "c-e-progress",
+   "kind": "video",
+   "group": "口播效果",
+   "name": "章节进度条",
+   "purpose": "顶部细线，分成三段对应三章，讲到哪段哪段变黄（样片把三章压缩在 5 秒里演示）",
+   "file": "E02.mp4",
+   "poster": "E02.jpg",
+   "frames": 150
+  },
+  {
+   "code": "E03",
+   "comp": "c-e-bigword",
+   "kind": "video",
+   "group": "口播效果",
+   "name": "重点大字",
+   "purpose": "一个词砸到头顶上方，黄块黑字，下面可带一句解释。全片只给最重要的两三个词用",
+   "file": "E03.mp4",
+   "poster": "E03.jpg",
+   "frames": 90
+  },
+  {
+   "code": "E04",
+   "comp": "c-e-number",
+   "kind": "video",
+   "group": "口播效果",
+   "name": "数字徽章",
+   "purpose": "数字从 0 滚上去，黄色徽章，下面一行说明它是什么。数字以后要核实",
+   "file": "E04.mp4",
+   "poster": "E04.jpg",
+   "frames": 90
+  },
+  {
+   "code": "E05",
+   "comp": "c-e-push",
+   "kind": "video",
+   "group": "口播效果",
+   "name": "强调推近",
+   "purpose": "说到最要紧的那句，画面慢慢推近到 1.15 倍，说完再退回来。比跳切的推近更明显，全片用一两次",
+   "file": "E05.mp4",
+   "poster": "E05.jpg",
+   "frames": 110
+  },
+  {
+   "code": "E06",
+   "comp": "c-e-compare",
+   "kind": "video",
+   "group": "口播效果",
+   "name": "对比卡",
+   "purpose": "左边旧办法（红叉），右边谛听（黄勾），一行一行出现。适合「为什么做这个」那段",
+   "file": "E06.mp4",
+   "poster": "E06.jpg",
+   "frames": 150
+  },
+  {
+   "code": "E07",
+   "comp": "c-e-checklist",
+   "kind": "video",
+   "group": "口播效果",
+   "name": "清单打勾",
+   "purpose": "功能一条条出现、打勾。字号、摘要那两段还没补录，可以先用它顶上",
+   "file": "E07.mp4",
+   "poster": "E07.jpg",
+   "frames": 140
+  },
+  {
+   "code": "E08",
+   "comp": "c-e-bubble",
+   "kind": "video",
+   "group": "口播效果",
+   "name": "对话气泡",
+   "purpose": "把一句原话做成气泡，逐字打出来，尾巴指向人。适合「你只要开头说『帮我跟他说』」",
+   "file": "E08.mp4",
+   "poster": "E08.jpg",
+   "frames": 130
+  }
+ ]
+}

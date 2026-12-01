@@ -23,6 +23,7 @@ async function send({ to, subject, html, replyTo, attachments }: Mail): Promise<
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
+      signal: AbortSignal.timeout(15_000), // 卡住的请求别把接口拖到超时
       headers: {
         Authorization: `Bearer ${KEY}`,
         'Content-Type': 'application/json',
@@ -78,6 +79,51 @@ export function mailScriptReady(opts: {
 <p style="margin:0 0 20px;color:#55605a">${esc(excerpt)}${opts.body.length > 120 ? '……' : ''}</p>
 <p style="margin:0 0 6px">打开「Fordexa 口播助手」，它就在<strong>口播库</strong>的最上面。</p>
 <p style="margin:0;color:#55605a">举起手机照着念一遍，录完发回给我们，剪辑和发布我们来。</p>`),
+  });
+}
+
+/** '2026-12-05' → '12月5日（周六）'。日期是墨尔本的日历日，按 UTC 拆，不受服务器时区影响 */
+function dayText(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（周${'日一二三四五六'[d.getUTCDay()]}）`;
+}
+
+/** 日历上「通知客户」：一封信列出这次要录的几条，按录制截止日排好 */
+export function mailRecordList(opts: {
+  to: string;
+  company: string;
+  items: { title: string; recordBy: string | null; isNew: boolean }[];
+}): Promise<boolean> {
+  const n = opts.items.length;
+  const first = opts.items.find((x) => x.recordBy)?.recordBy;
+  const rows = opts.items
+    .map(
+      (x) => `
+<tr>
+  <td style="padding:10px 0;border-bottom:1px solid #e8ecea;vertical-align:top">
+    ${esc(x.title)}${x.isNew ? '' : ' <span style="font-size:12px;color:#b45309">（改过，以新稿为准）</span>'}
+  </td>
+  <td style="padding:10px 0 10px 12px;border-bottom:1px solid #e8ecea;vertical-align:top;white-space:nowrap;color:#55605a;font-size:14px">
+    ${x.recordBy ? `${dayText(x.recordBy)}前` : '时间不限'}
+  </td>
+</tr>`,
+    )
+    .join('');
+  return send({
+    to: opts.to,
+    replyTo: ADMIN || undefined, // 客户直接回信，落到管理员邮箱
+    subject: first ?`有 ${n} 条口播要录，最早 ${dayText(first)}前` : `有 ${n} 条口播要录`,
+    html: shell(`
+<p style="margin:0 0 6px;font-size:13px;color:#0f7b45;font-weight:700">${esc(opts.company)} · 要录的口播</p>
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.35">这次有 ${n} 条稿子写好了</h1>
+<table style="width:100%;border-collapse:collapse;margin:0 0 20px;font-size:15px">
+  <tr>
+    <th style="text-align:left;padding:0 0 6px;font-size:13px;color:#55605a;font-weight:600">稿子</th>
+    <th style="text-align:left;padding:0 0 6px 12px;font-size:13px;color:#55605a;font-weight:600">录完时间</th>
+  </tr>${rows}
+</table>
+<p style="margin:0 0 6px">打开「Fordexa 口播助手」，它们都在<strong>口播库</strong>里。</p>
+<p style="margin:0;color:#55605a">举起手机照着念一遍，录完发回给我们，剪辑和发布我们来。有问题直接回这封信。</p>`),
   });
 }
 
