@@ -352,6 +352,7 @@ export default function ShowcasePage() {
               avatarUrl={data.avatarUrl}
               bgUrl={data.bgUrl}
               videos={videos}
+              shorts={[...tall.map((n) => ({ id: n.id, title: n.title, date: n.date, image: n.url })), ...extra]}
               color={look.color}
               style={look.style}
               people={look.person ? XIAOXIA : []}
