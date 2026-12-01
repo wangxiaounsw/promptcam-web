@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { Ref } from '@/lib/content';
-import ScriptPanel from '@/app/studio/s/[id]/ScriptPanel';
-import { Toaster } from '@/app/studio/ui';
+import ScriptPanel from '@/app/admin/s/[id]/ScriptPanel';
+import { Toaster } from '@/app/admin/ui';
 
 /** 电脑上侧栏的宽度(和下面 md:w-[...] 一致);打开时给页面右边留出同样的空,文章自己往左让,不被盖住 */
 const WIDTH = 'min(36rem, 45vw)';
@@ -58,7 +58,7 @@ export default function ScriptDrawer({
       >
         <header className="flex shrink-0 items-center gap-3 border-b border-[var(--line)] px-5 py-3">
           <h2 className="flex-1 text-[15px] font-bold">我的口播稿</h2>
-          <Link href={`/studio/s/${scriptId}`} className="text-sm font-medium text-[var(--accent)] hover:underline">
+          <Link href={`/admin/s/${scriptId}`} className="text-sm font-medium text-[var(--accent)] hover:underline">
             去工作台排期 →
           </Link>
           <button

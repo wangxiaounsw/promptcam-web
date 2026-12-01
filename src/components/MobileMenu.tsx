@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import Avatar from '@/app/studio/Avatar';
+import Avatar from '@/app/admin/Avatar';
 import { signOut, useAccount } from './useAccount';
 
 /**
@@ -48,8 +48,8 @@ export default function MobileMenu() {
           <nav className="fixed inset-x-0 top-14 z-40 border-b sm:hidden border-[var(--line)] bg-[var(--bg-raised)] shadow-lg">
             {account?.canStudio && (
               <div className="border-b-8 border-[var(--bg)]">
-                <Link href="/studio" className={`${row} font-bold text-[var(--accent)]`}>口播工作台</Link>
-                {account.isAdmin && <Link href="/admin" className={`${row} font-medium`}>后台</Link>}
+                <Link href="/admin" className={`${row} font-bold text-[var(--accent)]`}>口播工作台</Link>
+                {account.isAdmin && <Link href="/admin/manage" className={`${row} font-medium`}>后台</Link>}
               </div>
             )}
             {NAV.map((n) => (

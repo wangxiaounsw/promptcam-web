@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import Avatar from '@/app/studio/Avatar';
+import Avatar from '@/app/admin/Avatar';
 import { signOut, useAccount } from './useAccount';
 
 /**
@@ -29,8 +29,8 @@ export default function UserMenu() {
 
   return (
     <span className="hidden items-center gap-4 text-sm sm:flex">
-      {account.canStudio && <Link href="/studio" className="whitespace-nowrap font-medium text-[var(--accent)]">工作台</Link>}
-      {account.isAdmin && <Link href="/admin" className="whitespace-nowrap text-[var(--muted)] hover:text-[var(--ink)]">后台</Link>}
+      {account.canStudio && <Link href="/admin" className="whitespace-nowrap font-medium text-[var(--accent)]">工作台</Link>}
+      {account.isAdmin && <Link href="/admin/manage" className="whitespace-nowrap text-[var(--muted)] hover:text-[var(--ink)]">后台</Link>}
       <span className="flex items-center gap-1.5">
         <Avatar person={{ id: '', name: account.name ?? account.email, avatarUrl: account.avatarUrl, isAdmin: account.isAdmin }} size={20} />
         <span className="max-w-[180px] truncate text-[var(--muted)]">{account.email}</span>

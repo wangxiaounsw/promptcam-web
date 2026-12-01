@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import type { Ref } from '@/lib/content';
-import { send, studioFetch, StudioError, type StudioScript } from '@/app/studio/api';
+import { send, studioFetch, StudioError, type StudioScript } from '@/app/admin/api';
 import { pullAction, pullFallback } from '@/lib/studio/scope';
 import { openLogin } from '@/components/LoginDialog';
 import ScriptDrawer from './ScriptDrawer';

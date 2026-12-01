@@ -143,7 +143,7 @@ export function TakenNote() {
       <p className="text-[15px] leading-relaxed text-[var(--muted)]">
         为了不让两家公司讲出一模一样的内容，每份 Fordexa 口播稿只给一家用。
         上面的文章和参考出处照常可以看；想讲这个话题，可以在
-        <Link className="mx-1 text-[var(--accent)] hover:underline" href="/studio/ideas">
+        <Link className="mx-1 text-[var(--accent)] hover:underline" href="/admin/ideas">
           口播工作台
         </Link>
         里按你们自己的风格生成一份。

@@ -12,11 +12,15 @@ export async function GET(request: NextRequest) {
   const user = await requireStudioUser(request);
   if (!user) return json({ error: 'Not authorised.' }, 403);
   const db = admin();
-  const [people, viewing] = await Promise.all([
+  const [people, viewing, sent] = await Promise.all([
     peopleById([user.id]),
     user.orgId
       ? db.from('organizations').select('id, name').eq('id', user.orgId).maybeSingle().then((r) => r.data)
       : Promise.resolve(null),
+    // 这家有没有制作台送审的稿子：有，就是「由 Fordexa 代写」的公司，菜单只给审稿那一套
+    user.orgId
+      ? db.from('scripts').select('id', { count: 'exact', head: true }).eq('org_id', user.orgId).not('review_base', 'is', null).then((r) => r.count ?? 0)
+      : Promise.resolve(0),
   ]);
 
   let orgs: { id: string; name: string; is_active: boolean; members: number }[] | undefined;
@@ -38,6 +42,7 @@ export async function GET(request: NextRequest) {
   return json({
     me: people.get(user.id) ?? { id: user.id, name: user.email.split('@')[0], avatarUrl: null, isAdmin: user.isAdmin },
     ownOrgId: user.ownOrgId,
+    reviewOnly: sent > 0,
     viewing: viewing ? { id: viewing.id as string, name: viewing.name as string } : null,
     ...(orgs ? { orgs } : {}),
   });
