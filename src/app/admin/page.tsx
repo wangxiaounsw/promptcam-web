@@ -2,6 +2,7 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { useCallback, useEffect, useState, useRef } from 'react';
+import AdminNav from '@/components/AdminNav';
 import Avatar from '../studio/Avatar';
 import ClaimsSection from './ClaimsSection';
 import FeedbackSection from './FeedbackSection';
@@ -739,6 +740,7 @@ export default function AdminPage() {
     <main className="mx-auto max-w-6xl p-6">
       <header className="mb-6 flex items-center gap-3">
         <h1 className="font-display text-2xl font-bold">Fordexa 后台</h1>
+        <AdminNav current="admin" />
         <div className="flex-1" />
         <button
           className={btnGhost}

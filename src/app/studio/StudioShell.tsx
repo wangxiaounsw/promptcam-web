@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StudioError, studioFetch, studioToken, type StudioMe } from './api';
+import AdminNav from '@/components/AdminNav';
 import Avatar from './Avatar';
 import FeedbackSheet from './FeedbackSheet';
 import { OrgSelect, ViewingBanner } from './OrgSwitcher';
@@ -117,7 +118,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
               </Link>
             ))}
             <span className="flex-1" />
-            {me?.me.isAdmin && <Link href="/admin" className="h-10 px-3 text-[15px] leading-10 text-[var(--muted)]">后台</Link>}
+            {me?.me.isAdmin && <AdminNav current="studio" />}
             <Link href="/ideas" className="h-10 px-3 text-[15px] leading-10 text-[var(--muted)]">网站</Link>
             {me && (
               <Link href="/studio/me" aria-label="我的" className="ml-1">

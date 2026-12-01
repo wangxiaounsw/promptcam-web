@@ -3,9 +3,11 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import type { PostNote } from '@/lib/studio/posts-db';
+import AdminNav from '@/components/AdminNav';
 import type { ReviewLine, ReviewScript } from '@/lib/studio/review';
-import { errorText, send, StudioError, studioFetch, studioToken } from '../studio/api';
+import { errorText, send, StudioError, studioFetch, studioToken, type OrgOption, type StudioMe } from '../studio/api';
 import { showToast, Toaster } from '../studio/ui';
+import { writeViewing } from '../studio/viewing';
 import ReviewAudio from './ReviewAudio';
 
 type Data = { company: string; me: { name: string; isAdmin: boolean }; scripts: ReviewScript[] };
@@ -239,10 +241,18 @@ export default function ConfirmPage() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  // 管理员才有：能切到哪些公司、现在看的是哪家（和口播工作台共用同一个「正在看」）
+  const [orgs, setOrgs] = useState<OrgOption[] | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const d = await studioFetch<Data>('/api/studio/confirm');
+      const [d, me] = await Promise.all([
+        studioFetch<Data>('/api/studio/confirm'),
+        studioFetch<StudioMe>('/api/studio/me').catch(() => null),
+      ]);
+      setOrgs(me?.orgs ?? null);
+      setViewing(me?.viewing?.id ?? null);
       setData(d);
       setSelected((cur) => cur ?? (d.scripts.find((s) => s.state !== 'approved') ?? d.scripts[0])?.id ?? null);
     } catch (e) {
@@ -264,6 +274,15 @@ export default function ConfirmPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const switchOrg = (id: string) => {
+    writeViewing(id);
+    setViewing(id);
+    setData(null);
+    setError('');
+    setSelected(null);
+    void load();
+  };
+
   const onChange = (next: ReviewScript) =>
     setData((d) => (d ? { ...d, scripts: d.scripts.map((s) => (s.id === next.id ? next : s)) } : d));
 
@@ -276,12 +295,27 @@ export default function ConfirmPage() {
       <header className="border-b border-[var(--line)] bg-[var(--bg-raised)]">
         <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-3 px-5 py-3.5 md:px-6">
           <strong className="text-[16px]">{data?.company ? `${data.company} · ` : ''}口播稿审稿</strong>
+          {orgs && viewing && (
+            <label className="flex items-center gap-2 text-[14px] text-[var(--muted)]">
+              <span className="sr-only">切换公司</span>
+              <select
+                value={viewing}
+                onChange={(e) => switchOrg(e.target.value)}
+                className="h-10 rounded-xl border-[1.5px] border-[var(--line)] bg-[var(--bg-raised)] px-3 text-[15px] font-medium text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+              >
+                {orgs.map((o) => (
+                  <option key={o.id} value={o.id}>{o.is_active ? o.name : `${o.name}（未开通）`}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <span className="flex-1" />
+          {orgs && <AdminNav current="confirm" />}
           {data && <span className="text-[14px] text-[var(--muted)]">{data.me.name}</span>}
         </div>
         {data?.me.isAdmin && (
           <p className="bg-[#FFF4CC] px-5 py-2 text-center text-[13px] font-medium text-[#7A5A00]">
-            你是管理员，正在看 {data.company} 的审稿页。客户看到的就是这一页；在这里改句子、确认，会记在你名下。
+            你是管理员，正在看 {data.company} 的审稿页（左上角可以换公司）。客户看到的就是这一页，但没有这一排导航；在这里改句子、确认，会记在你名下。
           </p>
         )}
       </header>
@@ -291,7 +325,9 @@ export default function ConfirmPage() {
         {!data && !error && <div className="h-64 w-full animate-pulse rounded-2xl bg-[var(--row-line)]" />}
         {data && data.scripts.length === 0 && (
           <p className="w-full rounded-2xl bg-[var(--bg-raised)] p-6 text-center text-[15px] text-[var(--muted)]">
-            现在没有要看的口播稿。Shawn 送来以后会在这里出现。
+            {data.me.isAdmin
+              ? `${data.company} 现在没有送审的口播稿。从制作台推送以后会在这里出现。`
+              : '现在没有要看的口播稿。Shawn 送来以后会在这里出现。'}
           </p>
         )}
         {data && data.scripts.length > 0 && (
