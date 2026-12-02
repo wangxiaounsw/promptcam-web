@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server';
 import { admin } from '@/lib/auth';
 import { mailReviewItem } from '@/lib/mail';
 import { PRIVATE_BUCKET } from '@/lib/studio/audio';
-import {
+import { cleanItemBody,
   DECISION_NAME, KIND_NAME, cleanDecision, cleanNote, cleanSources, isKind, parseTopics,
   type Decision, type ItemKind, type ReviewItem,
 } from '@/lib/studio/review-items';
@@ -116,6 +116,23 @@ export async function POST(request: NextRequest) {
     if (!g.user.isAdmin) return json({ error: 'Not authorised.' }, 403);
     const { error } = await db.from('review_items').delete().eq('id', id).eq('org_id', g.orgId);
     if (error) return json({ error: '没删掉，稍后再试' }, 502);
+    return respond(g);
+  }
+
+  // 近期方向可以整篇改（客户和管理员都行）。第一次改之前的原文留在 body_first，方便对比。
+  if (body.action === 'edit') {
+    if (item.kind !== 'direction') return json({ error: '这一条不能直接改，有想法请留意见' }, 400);
+    const text = cleanItemBody(body.body);
+    if (text.error !== null) return json({ error: text.error }, 400);
+    if (text.value === item.body) return respond(g);
+    const { data: kept } = await db.from('review_items').select('body_first').eq('id', id).maybeSingle();
+    const { error } = await db
+      .from('review_items')
+      .update({ body: text.value, body_first: (kept?.body_first as string | null) ?? item.body, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('org_id', g.orgId);
+    if (error) return json({ error: '没保存上，稍后再试' }, 502);
+    await tell(g, item, '改了正文', null);
     return respond(g);
   }
 

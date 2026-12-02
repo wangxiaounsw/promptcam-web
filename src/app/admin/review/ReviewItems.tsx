@@ -24,6 +24,7 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null); // 近期方向：正在整篇改的文字，null = 没在改
   const run = async (body: object, done?: string) => {
     setBusy(true);
     const ok = await act(body, done);
@@ -41,7 +42,31 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
           </button>
         )}
       </div>
-      {reader ? (
+      {item.kind === 'direction' && draft === null && (
+        <button type="button" onClick={() => setDraft(item.body)} className="h-11 self-start rounded-xl border-[1.5px] border-[var(--accent)] bg-white px-5 text-[15px] font-bold text-[var(--accent)]">
+          修改全文
+        </button>
+      )}
+      {draft !== null ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-[14px] leading-[1.6] text-[var(--muted)]">直接在下面改，改完点保存，Shawn 会收到通知。「##」开头的一行是小标题，「- 」开头的是一条一条的列表，这些符号留着就行。</p>
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            rows={22}
+            aria-label={`修改「${item.title}」的全文`}
+            className="w-full resize-y rounded-xl border-[1.5px] border-[#8A9690] bg-white px-3.5 py-3 text-[15px] leading-[1.7] outline-none focus:border-[var(--accent)]"
+          />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={busy || !draft.trim()} onClick={async () => { if (await run({ action: 'edit', id: item.id, body: draft }, '保存了，Shawn 会看到')) setDraft(null); }} className="h-11 rounded-xl bg-[var(--accent)] px-5 text-[15px] font-bold text-white disabled:opacity-40">
+              {busy ? '保存中…' : '保存'}
+            </button>
+            <button type="button" disabled={busy} onClick={() => setDraft(null)} className="h-11 rounded-xl border-[1.5px] border-[var(--line)] bg-white px-5 text-[15px]">
+              不改了
+            </button>
+          </div>
+        </div>
+      ) : reader ? (
         <ArticleBody body={item.body} zh={item.bodyZh} sources={item.sources} />
       ) : (
         item.body && <p className="whitespace-pre-wrap text-[15px] leading-[1.7] text-[var(--muted)]">{item.body}</p>

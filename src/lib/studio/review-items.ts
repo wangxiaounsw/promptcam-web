@@ -46,6 +46,14 @@ export function cleanNote(v: unknown): Result<string> {
  * 一次加多个话题：一行一个。一行里用「｜」或「|」隔开标题和一句说明（说明可以没有）。
  * 空行跳过，最多 30 个。
  */
+/** 客户整篇改「近期方向」时交上来的正文：去掉首尾空白，不能空，不能超长 */
+export function cleanItemBody(v: unknown): Result<string> {
+  const text = typeof v === 'string' ? v.replace(/\r\n/g, '\n').trim() : '';
+  if (!text) return { value: null, error: '内容不能是空的' };
+  if (text.length > ITEM_LIMITS.body) return { value: null, error: `太长了，最多 ${ITEM_LIMITS.body} 个字` };
+  return { value: text, error: null };
+}
+
 export function parseTopics(raw: unknown): Result<{ title: string; body: string }[]> {
   const rows = String(raw ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (!rows.length) return { value: null, error: '一行写一个话题' };
