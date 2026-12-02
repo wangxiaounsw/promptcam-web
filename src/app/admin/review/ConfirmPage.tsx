@@ -3,9 +3,11 @@
 import { useEffect, useState } from 'react';
 import type { PostNote } from '@/lib/studio/posts-db';
 import type { ReviewLine, ReviewScript } from '@/lib/studio/review';
+import { waitingCount, type ReviewItem } from '@/lib/studio/review-items';
 import { errorText, send, studioFetch } from '../api';
 import { showToast } from '../ui';
 import ReviewAudio from './ReviewAudio';
+import ReviewItems from './ReviewItems';
 
 type Data = { company: string; me: { name: string; isAdmin: boolean }; scripts: ReviewScript[] };
 
@@ -247,6 +249,8 @@ export default function ConfirmPage() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  const [tab, setTab] = useState<'script' | 'topic' | 'article'>('script');
+  const [items, setItems] = useState<ReviewItem[]>([]);
 
   // 登录、切公司都由 /admin 的外壳管：切了公司这一页会整个重挂载，所以进来取一次就行
   useEffect(() => {
@@ -256,6 +260,8 @@ export default function ConfirmPage() {
         setSelected((d.scripts.find((s) => s.state !== 'approved') ?? d.scripts[0])?.id ?? null);
       })
       .catch((e) => setError(errorText(e)));
+    // 话题和文章：取不到不挡口播稿那一栏
+    studioFetch<{ items: ReviewItem[] }>('/api/studio/review-items').then((r) => setItems(r.items)).catch(() => setItems([]));
   }, []);
 
   const onChange = (next: ReviewScript) =>
@@ -275,7 +281,26 @@ export default function ConfirmPage() {
           </p>
         )}
       </div>
-      <div className="flex flex-wrap items-start gap-6">
+      <div role="tablist" aria-label="审什么" className="flex flex-wrap gap-2">
+        {([
+          ['script', '口播稿', waiting],
+          ['topic', '话题', waitingCount(items.filter((i) => i.kind === 'topic'))],
+          ['article', '文章', waitingCount(items.filter((i) => i.kind === 'article'))],
+        ] as const).map(([id, name, n]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`h-11 rounded-xl border-[1.5px] px-4 text-[15px] ${tab === id ? 'border-[var(--accent)] bg-[var(--accent-tint)] font-bold text-[var(--accent)]' : 'border-[var(--line)] bg-[var(--bg-raised)] text-[var(--ink)]'}`}
+          >
+            {name}{n > 0 ? ` · ${n} 个等你看` : ''}
+          </button>
+        ))}
+      </div>
+      {tab !== 'script' && data && <ReviewItems kind={tab} items={items} isAdmin={data.me.isAdmin} company={data.company} onItems={setItems} />}
+      <div className={`flex-wrap items-start gap-6 ${tab === 'script' ? 'flex' : 'hidden'}`}>
         {error && <p className="w-full rounded-2xl bg-[var(--bg-raised)] p-6 text-center text-[15px]">{error}</p>}
         {!data && !error && <div className="h-64 w-full animate-pulse rounded-2xl bg-[var(--row-line)]" />}
         {data && data.scripts.length === 0 && (

@@ -1,0 +1,138 @@
+import type { NextRequest } from 'next/server';
+import { admin } from '@/lib/auth';
+import { mailReviewItem } from '@/lib/mail';
+import {
+  DECISION_NAME, KIND_NAME, cleanDecision, cleanNote, isKind, parseTopics,
+  type Decision, type ItemKind, type ReviewItem,
+} from '@/lib/studio/review-items';
+import { json, peopleById, requireStudioUser, type StudioUser } from '@/lib/studio/server';
+
+export const runtime = 'nodejs';
+
+/**
+ * 审稿页的话题和文章：
+ *   GET                                         → 正在看的这家公司的全部条目，带各自的意见
+ *   POST { action: 'decide', id, decision }     → 同意 / 不同意 / 以后再说；decision 传 null 是撤回
+ *   POST { action: 'note', id, body }           → 加一条意见（可以加很多条）
+ *   POST { action: 'add', topics }              → 管理员加话题，一行一个（标题｜说明）
+ *   POST { action: 'remove', id }               → 管理员删一条
+ * 文章由制作台推过来（制作台\push_review.py）。都走 service key，所以每次都按 user.orgId 查。
+ * 客户表态或留意见时给 Fordexa 发一封信。
+ */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ITEM = 'id, kind, title, body, decision, decided_at, decided_by, position, created_at';
+
+type Row = {
+  id: string; kind: ItemKind; title: string; body: string; decision: Decision | null;
+  decided_at: string | null; decided_by: string | null; position: number; created_at: string;
+};
+type NoteRow = { id: string; item_id: string; author_id: string | null; body: string; created_at: string };
+
+async function gate(request: NextRequest): Promise<{ user: StudioUser; orgId: string } | Response> {
+  const user = await requireStudioUser(request);
+  if (!user) return json({ error: 'Not authorised.' }, 403);
+  if (!user.orgId) return json({ error: '先选一家公司' }, 400);
+  return { user, orgId: user.orgId };
+}
+
+async function load(orgId: string, userId: string): Promise<ReviewItem[] | null> {
+  const db = admin();
+  const { data, error } = await db.from('review_items').select(ITEM).eq('org_id', orgId).order('position').order('created_at');
+  if (error) {
+    console.error('review-items load', error);
+    return null;
+  }
+  const rows = (data as Row[] | null) ?? [];
+  const ids = rows.map((r) => r.id);
+  const { data: noteData } = ids.length
+    ? await db.from('review_item_notes').select('id, item_id, author_id, body, created_at').in('item_id', ids).order('created_at')
+    : { data: [] };
+  const notes = (noteData as NoteRow[] | null) ?? [];
+  const people = await peopleById([...rows.map((r) => r.decided_by), ...notes.map((n) => n.author_id)]);
+  const name = (id: string | null) => (id ? people.get(id)?.name ?? '' : '');
+  return rows.map((r) => ({
+    id: r.id, kind: r.kind, title: r.title, body: r.body, decision: r.decision, decidedAt: r.decided_at, decidedBy: name(r.decided_by) || null,
+    notes: notes.filter((n) => n.item_id === r.id).map((n) => ({ id: n.id, body: n.body, createdAt: n.created_at, author: name(n.author_id) || 'Shawn', mine: n.author_id === userId })),
+  }));
+}
+
+async function respond(g: { user: StudioUser; orgId: string }): Promise<Response> {
+  const items = await load(g.orgId, g.user.id);
+  return items ? json({ items, isAdmin: g.user.isAdmin }) : json({ error: '暂时取不到，刷新一下再试' }, 502);
+}
+
+export async function GET(request: NextRequest) {
+  const g = await gate(request);
+  return g instanceof Response ? g : respond(g);
+}
+
+/** 客户动了才发信；管理员自己操作不用通知自己。发不出去不影响保存 */
+async function tell(g: { user: StudioUser; orgId: string }, item: Row, what: string, note: string | null) {
+  if (g.user.isAdmin) return;
+  const { data: org } = await admin().from('organizations').select('name').eq('id', g.orgId).maybeSingle();
+  await mailReviewItem({ company: (org?.name as string) ?? '客户', by: g.user.email, kind: KIND_NAME[item.kind], title: item.title, what, note }).catch(() => false);
+}
+
+export async function POST(request: NextRequest) {
+  const g = await gate(request);
+  if (g instanceof Response) return g;
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return json({ error: 'Bad request.' }, 400);
+  }
+  const db = admin();
+
+  if (body.action === 'add') {
+    if (!g.user.isAdmin) return json({ error: 'Not authorised.' }, 403);
+    const topics = parseTopics(body.topics);
+    if (topics.error !== null) return json({ error: topics.error }, 400);
+    const { data: last } = await db.from('review_items').select('position').eq('org_id', g.orgId).eq('kind', 'topic').order('position', { ascending: false }).limit(1).maybeSingle();
+    const from = ((last?.position as number | undefined) ?? -1) + 1;
+    const { error } = await db.from('review_items').insert(
+      topics.value.map((t, i) => ({ org_id: g.orgId, kind: 'topic', title: t.title, body: t.body, position: from + i, created_by: g.user.id })),
+    );
+    if (error) return json({ error: '没加上，稍后再试' }, 502);
+    return respond(g);
+  }
+
+  const id = String(body.id ?? '');
+  if (!UUID.test(id)) return json({ error: '找不到这一条' }, 404);
+  const { data: found } = await db.from('review_items').select(ITEM).eq('id', id).eq('org_id', g.orgId).maybeSingle();
+  const item = (found as Row | null) ?? null;
+  if (!item || !isKind(item.kind)) return json({ error: '找不到这一条，刷新一下再试' }, 404);
+
+  if (body.action === 'remove') {
+    if (!g.user.isAdmin) return json({ error: 'Not authorised.' }, 403);
+    const { error } = await db.from('review_items').delete().eq('id', id).eq('org_id', g.orgId);
+    if (error) return json({ error: '没删掉，稍后再试' }, 502);
+    return respond(g);
+  }
+
+  if (body.action === 'decide') {
+    const d = cleanDecision(body.decision);
+    if (d.error !== null) return json({ error: d.error }, 400);
+    const now = new Date().toISOString();
+    const { error } = await db
+      .from('review_items')
+      .update({ decision: d.value, decided_by: d.value ? g.user.id : null, decided_at: d.value ? now : null, updated_at: now })
+      .eq('id', id)
+      .eq('org_id', g.orgId);
+    if (error) return json({ error: '没保存上，稍后再试' }, 502);
+    await tell(g, item, d.value ? `选了「${DECISION_NAME[d.value]}」` : '撤回了之前的选择', null);
+    return respond(g);
+  }
+
+  if (body.action === 'note') {
+    const n = cleanNote(body.body);
+    if (n.error !== null) return json({ error: n.error }, 400);
+    const { error } = await db.from('review_item_notes').insert({ item_id: id, author_id: g.user.id, body: n.value });
+    if (error) return json({ error: '没发出去，稍后再试' }, 502);
+    await tell(g, item, '留了一条意见', n.value);
+    return respond(g);
+  }
+
+  return json({ error: 'Bad request.' }, 400);
+}

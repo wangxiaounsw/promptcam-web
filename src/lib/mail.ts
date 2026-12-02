@@ -278,3 +278,22 @@ ${opts.note ? `<p style="margin:0 0 14px;padding-left:14px;border-left:3px solid
 <p style="margin:14px 0 0;font-size:13px;color:#55605a">要退回去：在后台切到这家公司，「我的」→ 写稿提示词 → 历史版本里挑一版，保存。</p>`),
   });
 }
+
+/** 客户在审稿页对一个话题或一篇文章表了态，或留了意见 */
+export function mailReviewItem(opts: { company: string; by: string; kind: string; title: string; what: string; note: string | null }): Promise<boolean> {
+  if (!ADMIN) return Promise.resolve(false);
+  return send({
+    to: ADMIN,
+    subject: `【${opts.kind}】${opts.company} ${opts.what} · ${opts.title}`.slice(0, 140),
+    html: shell(`
+<p style="margin:0 0 6px;font-size:13px;color:#0f7b45;font-weight:700">${esc(opts.company)} · ${esc(opts.kind)}审核</p>
+<h1 style="margin:0 0 6px;font-size:20px;line-height:1.4">${esc(opts.title)}</h1>
+<p style="margin:0 0 14px;font-size:14px;color:#55605a">${esc(opts.by)} ${esc(opts.what)}。</p>
+${opts.note ? `<div style="margin:0 0 20px;padding:14px;border:1px solid #e8ecea;border-radius:10px;white-space:pre-wrap">${esc(opts.note)}</div>` : ''}
+<p style="margin:0">
+  <a href="https://app.fordexa.com/admin/review"
+     style="display:inline-block;background:#0f7b45;color:#fff;text-decoration:none;
+            padding:12px 22px;border-radius:10px;font-weight:600">去审稿页看</a>
+</p>`),
+  });
+}
