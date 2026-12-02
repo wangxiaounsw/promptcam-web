@@ -20,60 +20,54 @@ function dayText(day: string | null): string {
   return m ? `${Number(m[2])} 月 ${Number(m[3])} 日` : '';
 }
 
-function Line({ line, onSave }: { line: ReviewLine; onSave: (i: number, text: string) => Promise<boolean> }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(line.en);
-  const [busy, setBusy] = useState(false);
+/** 一句：英文、下面中文、改过的话带上原来的写法。只读 —— 要改点上面的「修改全文」 */
+function Line({ line }: { line: ReviewLine }) {
+  return (
+    <div className="flex flex-col gap-1 border-t border-[var(--row-line)] py-3">
+      <p lang="en" className="text-[17px] leading-[1.6]">{line.en}</p>
+      {line.zh ? (
+        <p className="text-[14px] leading-[1.7] text-[var(--muted)]">{line.zh}</p>
+      ) : line.before !== null ? (
+        <p className="text-[13px] leading-[1.7] text-[var(--muted)]">中文稍后更新</p>
+      ) : null}
+      {line.before !== null && (
+        <p className="mt-1 text-[13px] leading-[1.6] text-[var(--viewing)]">
+          {line.before ? <>改过这句。原来是：<span lang="en" className="line-through">{line.before}</span></> : '这句是新加的。'}
+        </p>
+      )}
+    </div>
+  );
+}
 
+/** 整篇改：一个大文本框，一句一行，段和段之间空一行 */
+function Editor({ text, onSave, onCancel }: { text: string; onSave: (body: string) => Promise<boolean>; onCancel: () => void }) {
+  const [draft, setDraft] = useState(text);
+  const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
-    const ok = await onSave(line.i, draft);
+    const ok = await onSave(draft);
     setBusy(false);
-    if (ok) setEditing(false);
+    if (ok) onCancel();
   };
-
   return (
-    <div className="flex flex-wrap items-start gap-x-4 gap-y-2 border-t border-[var(--row-line)] py-3">
-      <div className="flex min-w-0 flex-[999_1_380px] flex-col gap-1">
-        {editing ? (
-          <div className="flex flex-col gap-2">
-            <textarea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              aria-label="改这句英文"
-              lang="en"
-              rows={3}
-              className="w-full resize-y rounded-xl border-2 border-[var(--accent)] bg-white px-3 py-2.5 text-[17px] leading-[1.6] outline-none"
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" disabled={busy || !draft.trim()} onClick={save} className="h-11 rounded-xl bg-[var(--accent)] px-5 text-[15px] font-bold text-white disabled:opacity-40">
-                {busy ? '保存中…' : '保存'}
-              </button>
-              <button type="button" disabled={busy} onClick={() => { setDraft(line.en); setEditing(false); }} className="h-11 rounded-xl border-[1.5px] border-[#8A9690] bg-white px-4 text-[15px]">
-                取消
-              </button>
-              <span className="text-[13px] text-[var(--muted)]">改成你想要的说法。原来的写法会留着。</span>
-            </div>
-          </div>
-        ) : (
-          <p lang="en" className="text-[17px] leading-[1.6]">{line.en}</p>
-        )}
-        {line.zh ? (
-          <p className="text-[14px] leading-[1.7] text-[var(--muted)]">{line.zh}</p>
-        ) : line.before !== null ? (
-          <p className="text-[13px] leading-[1.7] text-[var(--muted)]">中文稍后更新</p>
-        ) : null}
-        {line.before !== null && (
-          <p className="mt-1 text-[13px] leading-[1.6] text-[var(--viewing)]">
-            改过这句。原来是：<span lang="en" className="line-through">{line.before}</span>
-          </p>
-        )}
-      </div>
-      {!editing && (
-        <button type="button" onClick={() => { setDraft(line.en); setEditing(true); }} className="h-11 shrink-0 rounded-xl border-[1.5px] border-[var(--line)] bg-white px-3.5 text-[14px] font-semibold text-[var(--accent)]">
-          改这句
+    <div className="mt-3 flex flex-col gap-2.5">
+      <textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        aria-label="口播稿全文"
+        lang="en"
+        rows={Math.min(40, draft.split('\n').length + 3)}
+        className="w-full resize-y rounded-xl border-2 border-[var(--accent)] bg-white px-3.5 py-3 text-[16px] leading-[1.7] outline-none"
+      />
+      <p className="text-[13px] leading-[1.6] text-[var(--muted)]">一句一行，段和段之间空一行。原来的写法会留着，保存后改过的句子会标出来；改过的句子中文稍后更新。</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={busy || !draft.trim() || draft === text} onClick={save} className="h-12 rounded-xl bg-[var(--accent)] px-6 text-[16px] font-bold text-white disabled:opacity-40">
+          {busy ? '保存中…' : '保存'}
         </button>
-      )}
+        <button type="button" disabled={busy} onClick={onCancel} className="h-12 rounded-xl border-[1.5px] border-[#8A9690] bg-white px-5 text-[16px]">
+          不改了
+        </button>
+      </div>
     </div>
   );
 }
@@ -153,10 +147,15 @@ function Notes({ scriptId }: { scriptId: string }) {
 function Script({ script, onChange }: { script: ReviewScript; onChange: (s: ReviewScript) => void }) {
   const [busy, setBusy] = useState(false);
 
-  const saveLine = async (line: number, text: string): Promise<boolean> => {
+  const [editing, setEditing] = useState(false);
+  // 现在的全文：一句一行，段和段之间空一行（和存着的正文同一个样子）
+  const fullText = script.blocks.map((b) => b.lines.map((l) => l.en).join('\n')).join('\n\n');
+
+  const saveBody = async (body: string): Promise<boolean> => {
     try {
-      const r = await studioFetch<{ script: ReviewScript }>('/api/studio/confirm', send('PATCH', { id: script.id, line, text }));
+      const r = await studioFetch<{ script: ReviewScript }>('/api/studio/confirm', send('PATCH', { id: script.id, body }));
       onChange(r.script);
+      showToast('保存了');
       return true;
     } catch (e) {
       showToast(errorText(e));
@@ -187,19 +186,30 @@ function Script({ script, onChange }: { script: ReviewScript; onChange: (s: Revi
         </span>
         <h1 lang="en" className="text-[24px] font-bold leading-[1.3] md:text-[26px]">{script.title}</h1>
         <p className="mt-1 text-[15px] leading-[1.7] text-[var(--muted)]">
-          先通读一遍，看整体感觉像不像你们会说的话。每句英文下面是中文意思，哪句想换个说法，点「改这句」直接改。
+          先通读一遍，看整体感觉像不像你们会说的话。每句英文下面是中文意思。想换说法、加一句、删一句，点「修改全文」直接改。
         </p>
       </div>
 
       <section className="rounded-2xl bg-[var(--bg-raised)] px-5 pb-4 pt-4">
-        <strong className="text-[16px]">口播稿</strong>
-        {script.blocks.map((block, b) => (
-          <div key={block.lines[0].i} className={b > 0 ? 'mt-5' : 'mt-2'}>
-            {block.lines.map((line) => (
-              <Line key={`${line.i}:${line.en}`} line={line} onSave={saveLine} />
-            ))}
-          </div>
-        ))}
+        <div className="flex items-center justify-between gap-3">
+          <strong className="text-[16px]">口播稿</strong>
+          {!editing && (
+            <button type="button" onClick={() => setEditing(true)} className="h-11 shrink-0 rounded-xl border-[1.5px] border-[var(--accent)] bg-white px-4 text-[15px] font-bold text-[var(--accent)]">
+              修改全文
+            </button>
+          )}
+        </div>
+        {editing ? (
+          <Editor text={fullText} onSave={saveBody} onCancel={() => setEditing(false)} />
+        ) : (
+          script.blocks.map((block, b) => (
+            <div key={block.lines[0].i} className={b > 0 ? 'mt-5' : 'mt-2'}>
+              {block.lines.map((line) => (
+                <Line key={`${line.i}:${line.en}`} line={line} />
+              ))}
+            </div>
+          ))
+        )}
       </section>
 
       <section className="flex flex-col gap-2.5 rounded-2xl bg-[var(--bg-raised)] p-5">

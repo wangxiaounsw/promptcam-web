@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalState, blankZhLine, countChanged, replaceLine, reviewable, toBlocks } from './review.ts';
+import { approvalState, blankZhLine, countChanged, replaceLine, reviewable, toBlocks, carryZh, cleanBody } from './review.ts';
 
 const BODY = 'One.\nTwo.\n\nEnd.';
 const ZH = '一。\n二。\n\n完。';
@@ -19,9 +19,10 @@ test('toBlocks marks a line the client changed, with the pushed wording', () => 
   assert.equal(countChanged(blocks), 1);
 });
 
-test('toBlocks ignores zh and base that do not line up', () => {
+test('toBlocks ignores zh that does not line up, and compares with the pushed text by content', () => {
   const blocks = toBlocks(BODY, '一。\n二。', 'One.\nTwo.');
-  assert.deepEqual(blocks.flatMap((b) => b.lines.map((l) => [l.zh, l.before])), [['', null], ['', null], ['', null]]);
+  // the pushed text had no third line: it reads as added, the first two as untouched
+  assert.deepEqual(blocks.flatMap((b) => b.lines.map((l) => [l.zh, l.before])), [['', null], ['', null], ['', '']]);
   assert.equal(toBlocks(BODY, null, null)[1].lines[0].en, 'End.');
 });
 
@@ -67,4 +68,28 @@ test('reviewable is unrecorded video scripts with text that the studio pushed fo
   assert.ok(!reviewable({ ...row, status: 'archived' }));
   assert.ok(!reviewable({ ...row, kind: 'image' }));
   assert.ok(!reviewable({ ...row, body: '  ' }));
+});
+
+test('after a whole-text edit, changed lines pair with what they replaced and extra lines count as added', () => {
+  const base = 'One.\nTwo.\n\nThree.';
+  const body = 'One.\nTwo, reworded.\nA new line.\n\nThree.';
+  const lines = toBlocks(body, null, base).flatMap((b) => b.lines);
+  assert.deepEqual(lines.map((l) => l.before), [null, 'Two.', '', null]);
+  assert.equal(countChanged(toBlocks(body, null, base)), 2);
+});
+
+test('a deleted line does not mark its neighbours as changed', () => {
+  const lines = toBlocks('One.\nThree.', null, 'One.\nTwo.\nThree.').flatMap((b) => b.lines);
+  assert.deepEqual(lines.map((l) => l.before), [null, null]);
+});
+
+test('cleanBody keeps one sentence per line and one blank line between sections', () => {
+  assert.equal(cleanBody('  One.  \r\n\r\n\r\n Two   words. \n\n').value, 'One.\n\nTwo words.');
+  assert.ok(cleanBody('  \n ').error);
+  assert.ok(cleanBody('x'.repeat(501)).error);
+});
+
+test('carryZh keeps the Chinese of untouched lines and blanks the rest', () => {
+  assert.equal(carryZh('One.\nTwo.\n\nThree.', '一。\n二。\n\n三。', 'One.\nTwo changed.\nNew.\n\nThree.'), '一。\n\n\n\n三。');
+  assert.equal(carryZh('One.', null, 'One.'), null);
 });

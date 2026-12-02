@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { admin } from '@/lib/auth';
 import {
-  approvalState, blankZhLine, countChanged, replaceLine, reviewable, toBlocks,
+  approvalState, blankZhLine, carryZh, cleanBody, countChanged, replaceLine, reviewable, toBlocks,
   type ReviewScript,
 } from '@/lib/studio/review';
 import { json, peopleById, requireStudioUser, type StudioUser } from '@/lib/studio/server';
@@ -13,6 +13,7 @@ export const runtime = 'nodejs';
  * 审稿页（/confirm）。客户对着中英对照看口播稿：改某一句、点「确认这篇」。意见走备注接口（posts/[id]/notes）。
  * （/api/studio/review 是稿子页的「核对」，和这里无关。）
  *   GET   → 这家公司里制作台送来审的（review_base 有值）、还没录的视频口播稿，切成一句一句
+ *   PATCH { id, body }                  → 整篇改（一句一行）。没变的句子中文留着，改过和新加的清空，等制作台重翻
  *   PATCH { id, line, text }            → 换掉第 line 行英文（那一行中文清空，等制作台重翻）
  *   POST  { id, action: approve|unapprove } → 确认 / 取消确认。确认不锁稿
  * 都走 service key，所以每次都按 user.orgId 查；管理员切到这家公司时看到的和客户一样。
@@ -112,15 +113,17 @@ export async function PATCH(request: NextRequest) {
   if (row === 'error') return json({ error: NOT_READY }, 502);
   if (!row) return json({ error: '找不到这条稿子，刷新一下再试' }, 404);
 
+  const whole = typeof body.body === 'string';
   const line = typeof body.line === 'number' ? body.line : NaN;
-  const next = replaceLine(row.body, line, body.text);
+  const next = whole ? cleanBody(body.body) : replaceLine(row.body, line, body.text);
   if (next.error !== null) return json({ error: next.error }, 400);
   if (next.value === row.body) return json({ script: view(row) });
+  const zh = whole ? carryZh(row.body, row.body_zh, next.value) : blankZhLine(row.body_zh, row.body, line);
 
   // 只在正文还是我读到的那一版时才写：两个人同时改，后到的会被要求刷新，不会悄悄盖掉前一个
   const { data, error } = await admin()
     .from('scripts')
-    .update({ body: next.value, body_zh: blankZhLine(row.body_zh, row.body, line), checks: null, edited_by: g.user.id })
+    .update({ body: next.value, body_zh: zh, checks: null, edited_by: g.user.id })
     .eq('id', row.id)
     .eq('org_id', g.orgId)
     .eq('body', row.body)

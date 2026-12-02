@@ -6,9 +6,12 @@
  * body_zh、review_base 和正文行数一样时才一行对一行地用，对不上就当没有。
  */
 
+import { diffSeq } from './prompt-diff.ts';
+
 type Result<T> = { value: T; error: null } | { value: null; error: string };
 
 export const REVIEW_LINE_MAX = 500;
+export const REVIEW_BODY_MAX = 20000;
 
 export type ReviewLine = {
   /** 这句在正文里的行号 */
@@ -16,7 +19,7 @@ export type ReviewLine = {
   en: string;
   /** 中文对照；还没有（或客户刚改过、等重翻）是 '' */
   zh: string;
-  /** 客户改过这句：推过来时的原句；没改过是 null */
+  /** 客户改过这句：推过来时的原句；'' = 这句是后来加的；没改过是 null */
   before: string | null;
 };
 
@@ -31,11 +34,40 @@ function aligned(other: string | null | undefined, count: number): string[] | nu
   return lines.length === count ? lines : null;
 }
 
+/**
+ * 每一句「改之前」是什么：拿推过来时的那一版和现在逐句对比（整篇改以后句子会增减，不能按行号比）。
+ * 一处改动里，删掉的和加上的按先后配对：配上的是「改过」，多出来的加句是 ''。没变的句子不在结果里。
+ */
+function beforeByLine(lines: string[], base: string | null): Map<number, string> {
+  const out = new Map<number, string>();
+  if (typeof base !== 'string') return out;
+  const now = lines.map((l, i) => ({ i, text: l.trim() })).filter((l) => l.text);
+  const was = split(base).map((l) => l.trim()).filter(Boolean);
+  let at = 0; // 走到现在这一版的第几句
+  let gone: string[] = [];
+  let added: number[] = [];
+  const flush = () => {
+    added.forEach((i, k) => out.set(i, gone[k] ?? ''));
+    gone = [];
+    added = [];
+  };
+  for (const d of diffSeq(was, now.map((l) => l.text))) {
+    if (d.kind === 'del') gone.push(d.text);
+    else if (d.kind === 'add') added.push(now[at++].i);
+    else {
+      flush();
+      at++;
+    }
+  }
+  flush();
+  return out;
+}
+
 /** 正文切成段（空行分段），每句带上中文和「改之前」 */
 export function toBlocks(body: string, zh: string | null, base: string | null): ReviewBlock[] {
   const lines = split(body);
   const zhLines = aligned(zh, lines.length);
-  const baseLines = aligned(base, lines.length);
+  const before = beforeByLine(lines, base);
   const blocks: ReviewBlock[] = [];
   let current: ReviewLine[] = [];
   lines.forEach((raw, i) => {
@@ -45,8 +77,7 @@ export function toBlocks(body: string, zh: string | null, base: string | null): 
       current = [];
       return;
     }
-    const was = baseLines ? baseLines[i].trim() : en;
-    current.push({ i, en, zh: zhLines ? zhLines[i].trim() : '', before: was && was !== en ? was : null });
+    current.push({ i, en, zh: zhLines ? zhLines[i].trim() : '', before: before.has(i) ? (before.get(i) as string) : null });
   });
   if (current.length) blocks.push({ lines: current });
   return blocks;
@@ -76,6 +107,35 @@ export function blankZhLine(zh: string | null, body: string, i: number): string 
   if (!zhLines) return null;
   zhLines[i] = '';
   return zhLines.join('\n');
+}
+
+/** 整篇改：收拾成「一句一行、段和段之间空一行」。不能空，不能太长 */
+export function cleanBody(raw: unknown): Result<string> {
+  if (typeof raw !== 'string') return { value: null, error: '没收到正文' };
+  const lines = split(raw).map((l) => l.replace(/\s+/g, ' ').trim());
+  const out: string[] = [];
+  for (const l of lines) {
+    if (l || (out.length && out[out.length - 1])) out.push(l);
+  }
+  while (out.length && !out[out.length - 1]) out.pop();
+  const text = out.join('\n');
+  if (!text) return { value: null, error: '正文不能是空的' };
+  if (text.length > REVIEW_BODY_MAX) return { value: null, error: `正文太长了（最多 ${REVIEW_BODY_MAX} 个字符）` };
+  if (out.some((l) => l.length > REVIEW_LINE_MAX)) return { value: null, error: `有一句超过 ${REVIEW_LINE_MAX} 个字符了：一句一行，长的拆成两句` };
+  return { value: text, error: null };
+}
+
+/** 整篇改以后的中文：没变的句子带着原来的中文走，改过和新加的句子留空（等制作台重翻）。原来没有中文就还是没有 */
+export function carryZh(oldBody: string, oldZh: string | null, newBody: string): string | null {
+  const old = split(oldBody);
+  const zhLines = aligned(oldZh, old.length);
+  if (!zhLines) return null;
+  const known = new Map<string, string>();
+  old.forEach((l, i) => {
+    const en = l.trim();
+    if (en && zhLines[i].trim() && !known.has(en)) known.set(en, zhLines[i].trim());
+  });
+  return split(newBody).map((l) => known.get(l.trim()) ?? '').join('\n');
 }
 
 export type ApprovalState = 'pending' | 'approved' | 'changed';
