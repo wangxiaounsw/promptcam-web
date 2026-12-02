@@ -249,7 +249,7 @@ export default function ConfirmPage() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
-  const [tab, setTab] = useState<'script' | 'topic' | 'article'>('script');
+  const [tab, setTab] = useState<'script' | 'direction' | 'topic' | 'article'>('script');
   const [items, setItems] = useState<ReviewItem[]>([]);
 
   // 登录、切公司都由 /admin 的外壳管：切了公司这一页会整个重挂载，所以进来取一次就行
@@ -283,6 +283,7 @@ export default function ConfirmPage() {
       </div>
       <div role="tablist" aria-label="审什么" className="flex flex-wrap gap-2">
         {([
+          ['direction', '近期方向', waitingCount(items.filter((i) => i.kind === 'direction'))],
           ['script', '口播稿', waiting],
           ['topic', '话题', waitingCount(items.filter((i) => i.kind === 'topic'))],
           ['article', '文章', waitingCount(items.filter((i) => i.kind === 'article'))],

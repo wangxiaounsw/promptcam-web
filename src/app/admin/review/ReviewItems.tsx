@@ -34,7 +34,7 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
   return (
     <article className={`flex flex-col gap-3 rounded-2xl bg-[var(--bg-raised)] ${reader ? 'p-6 md:p-8' : 'p-5'}`}>
       <div className="flex items-start justify-between gap-3">
-        <h2 lang="en" className={reader ? 'text-[26px] font-bold leading-[1.3] md:text-[30px]' : 'text-[19px] font-bold leading-[1.35]'}>{item.title}</h2>
+        <h2 lang={item.kind === 'direction' ? undefined : 'en'} className={reader ? 'text-[26px] font-bold leading-[1.3] md:text-[30px]' : 'text-[19px] font-bold leading-[1.35]'}>{item.title}</h2>
         {isAdmin && (
           <button type="button" disabled={busy} onClick={() => (sure ? run({ action: 'remove', id: item.id }, '删掉了') : setSure(true))} className="shrink-0 text-[13px] text-[var(--muted)] hover:text-[var(--record)]">
             {sure ? '再点一次确认删除' : '删除'}
@@ -82,7 +82,7 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
           onChange={(e) => setNote(e.target.value)}
           rows={2}
           aria-label={`给「${item.title}」留意见`}
-          placeholder={item.kind === 'topic' ? '想补充的：为什么不做、想换成什么角度、什么时候再说…' : '哪一段不对、想加什么、想删什么…'}
+          placeholder={item.kind === 'topic' ? '想补充的：为什么不做、想换成什么角度、什么时候再说…' : item.kind === 'direction' ? '要调整的地方，或者上面问题的回答…' : '哪一段不对、想加什么、想删什么…'}
           className="min-w-0 flex-[999_1_320px] resize-y rounded-xl border-[1.5px] border-[#8A9690] bg-white px-3.5 py-2.5 text-[15px] leading-[1.6] outline-none focus:border-[var(--accent)]"
         />
         <button
@@ -117,11 +117,13 @@ export default function ReviewItems({ kind, items, isAdmin, company, onItems }: 
   const current = list.find((i) => i.id === picked) ?? list.find((i) => i.decision === null) ?? list[0] ?? null;
 
   return (
-    <div className={`mx-auto flex w-full flex-col gap-4 ${kind === 'article' ? 'max-w-6xl' : 'max-w-3xl'}`}>
+    <div className={`mx-auto flex w-full flex-col gap-4 ${kind !== 'topic' ? 'max-w-6xl' : 'max-w-3xl'}`}>
       <p className="text-[15px] leading-[1.7] text-[var(--muted)]">
         {kind === 'topic'
           ? '接下来打算做的话题。每个选一下：同意就排进去做，不同意就不做，拿不准选「以后再说」。有想法写在下面，可以写很多条。'
-          : '每集配套的文章，英文下面是中文意思。看完在文章末尾选一下，哪里要改写在下面，可以写很多条。'}
+          : kind === 'direction'
+            ? '这一段时间我们打算做什么、不做什么。方向定了才去找话题、写文章，所以请先看这里。看完在末尾选一下，要调整的地方和里面问题的回答写在下面，可以写很多条。'
+            : '每集配套的文章，英文下面是中文意思。看完在文章末尾选一下，哪里要改写在下面，可以写很多条。'}
       </p>
       {isAdmin && kind === 'topic' && (
         <section className="flex flex-col gap-2 rounded-2xl border-[1.5px] border-dashed border-[var(--line)] p-4">
@@ -147,14 +149,14 @@ export default function ReviewItems({ kind, items, isAdmin, company, onItems }: 
       {list.length === 0 && (
         <p className="rounded-2xl bg-[var(--bg-raised)] p-6 text-center text-[15px] text-[var(--muted)]">
           {isAdmin
-            ? kind === 'topic' ? `${company} 还没有要看的话题，在上面加。` : `${company} 还没有送审的文章。在制作台运行 python push_review.py 推过来。`
+            ? kind === 'topic' ? `${company} 还没有要看的话题，在上面加。` : kind === 'direction' ? `${company} 还没有近期方向。` : `${company} 还没有送审的文章。在制作台运行 python push_review.py 推过来。`
             : `现在没有要看的${KIND_NAME[kind]}。Shawn 送来以后会在这里出现。`}
         </p>
       )}
       {kind === 'topic' && list.map((item) => <Card key={item.id} item={item} isAdmin={isAdmin} act={act} />)}
-      {kind === 'article' && current && (
+      {kind !== 'topic' && current && (
         <div className="flex flex-wrap items-start gap-6">
-          <nav aria-label="要看的几篇文章" className="flex w-full flex-col gap-3 md:sticky md:top-4 md:w-auto md:max-w-[300px] md:flex-[1_1_240px]">
+          <nav aria-label={kind === 'direction' ? '各个时间段的方向' : '要看的几篇文章'} className="flex w-full flex-col gap-3 md:sticky md:top-4 md:w-auto md:max-w-[300px] md:flex-[1_1_240px]">
             {list.map((a) => (
               <button
                 key={a.id}
@@ -163,7 +165,7 @@ export default function ReviewItems({ kind, items, isAdmin, company, onItems }: 
                 aria-current={a.id === current.id ? 'true' : undefined}
                 className={`flex flex-col gap-1 rounded-2xl border-2 bg-[var(--bg-raised)] px-4 py-3.5 text-left ${a.id === current.id ? 'border-[var(--accent)]' : 'border-transparent'}`}
               >
-                <strong lang="en" className="text-[15px] leading-[1.35]">{a.title}</strong>
+                <strong lang={kind === 'direction' ? undefined : 'en'} className="text-[15px] leading-[1.35]">{a.title}</strong>
                 <span className={`text-[13px] font-semibold ${a.decision === 'agree' ? 'text-[var(--accent-dim)]' : a.decision === 'disagree' ? 'text-[var(--record)]' : 'text-[var(--viewing)]'}`}>
                   {a.decision ? DECISION_NAME[a.decision] : '等你看'}{a.notes.length > 0 ? ` · ${a.notes.length} 条意见` : ''}
                 </span>

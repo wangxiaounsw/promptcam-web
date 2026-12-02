@@ -3,9 +3,9 @@
  * 每条客户可以选 同意 / 不同意 / 以后再说，可以留多条意见。纯函数和类型，前后端和测试共用。
  */
 
-export const ITEM_KINDS = ['topic', 'article'] as const;
+export const ITEM_KINDS = ['direction', 'topic', 'article'] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
-export const KIND_NAME: Record<ItemKind, string> = { topic: '话题', article: '文章' };
+export const KIND_NAME: Record<ItemKind, string> = { direction: '近期方向', topic: '话题', article: '文章' };
 
 export const DECISIONS = ['agree', 'disagree', 'later'] as const;
 export type Decision = (typeof DECISIONS)[number];
