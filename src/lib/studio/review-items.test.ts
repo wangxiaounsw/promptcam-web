@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanDecision, cleanNote, parseTopics, waitingCount } from './review-items.ts';
+import { cleanDecision, cleanNote, cleanSources, pairParas, parseTopics, waitingCount } from './review-items.ts';
 
 test('a decision is one of the three, or null to take it back', () => {
   assert.equal(cleanDecision('agree').value, 'agree');
@@ -25,4 +25,17 @@ test('topics are one per line, with an optional explanation after a bar', () => 
 
 test('waiting counts only items with no decision yet', () => {
   assert.equal(waitingCount([{ decision: null }, { decision: 'later' }, { decision: 'agree' }]), 1);
+});
+
+test('paragraphs pair with their Chinese only when the counts match', () => {
+  assert.deepEqual(pairParas('One.\n\nTwo.', '一。\n\n…'), [{ en: 'One.', zh: '一。' }, { en: 'Two.', zh: '' }]);
+  assert.deepEqual(pairParas('One.\n\nTwo.', '一。'), [{ en: 'One.', zh: '' }, { en: 'Two.', zh: '' }]);
+  assert.deepEqual(pairParas('One.', null), [{ en: 'One.', zh: '' }]);
+});
+
+test('sources keep well-formed rows and only https links', () => {
+  assert.deepEqual(cleanSources([{ id: 'F3', fact: 'x', source: 's', date: 'd', url: 'javascript:alert(1)' }, { id: 'nope' }, null]), [
+    { id: 'F3', fact: 'x', source: 's', date: 'd', url: null, shot: null },
+  ]);
+  assert.deepEqual(cleanSources('junk'), []);
 });

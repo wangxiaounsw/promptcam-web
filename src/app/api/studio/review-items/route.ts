@@ -1,8 +1,9 @@
 import type { NextRequest } from 'next/server';
 import { admin } from '@/lib/auth';
 import { mailReviewItem } from '@/lib/mail';
+import { PRIVATE_BUCKET } from '@/lib/studio/audio';
 import {
-  DECISION_NAME, KIND_NAME, cleanDecision, cleanNote, isKind, parseTopics,
+  DECISION_NAME, KIND_NAME, cleanDecision, cleanNote, cleanSources, isKind, parseTopics,
   type Decision, type ItemKind, type ReviewItem,
 } from '@/lib/studio/review-items';
 import { json, peopleById, requireStudioUser, type StudioUser } from '@/lib/studio/server';
@@ -21,10 +22,10 @@ export const runtime = 'nodejs';
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ITEM = 'id, kind, title, body, decision, decided_at, decided_by, position, created_at';
+const ITEM = 'id, kind, title, body, body_zh, sources, decision, decided_at, decided_by, position, created_at';
 
 type Row = {
-  id: string; kind: ItemKind; title: string; body: string; decision: Decision | null;
+  id: string; kind: ItemKind; title: string; body: string; body_zh: string | null; sources: unknown; decision: Decision | null;
   decided_at: string | null; decided_by: string | null; position: number; created_at: string;
 };
 type NoteRow = { id: string; item_id: string; author_id: string | null; body: string; created_at: string };
@@ -51,8 +52,15 @@ async function load(orgId: string, userId: string): Promise<ReviewItem[] | null>
   const notes = (noteData as NoteRow[] | null) ?? [];
   const people = await peopleById([...rows.map((r) => r.decided_by), ...notes.map((n) => n.author_id)]);
   const name = (id: string | null) => (id ? people.get(id)?.name ?? '' : '');
+  // 出处的截图：一次签完。签不出来就当没有截图，不挡文章
+  const srcs = new Map(rows.map((r) => [r.id, cleanSources(r.sources)]));
+  const paths = [...srcs.values()].flat().map((x) => x.shot).filter((x): x is string => Boolean(x));
+  const signed = paths.length ? (await db.storage.from(PRIVATE_BUCKET).createSignedUrls(paths, 3600)).data ?? [] : [];
+  const shotUrl = (path: string | null) => (path ? signed.find((x) => x.path === path)?.signedUrl ?? null : null);
   return rows.map((r) => ({
-    id: r.id, kind: r.kind, title: r.title, body: r.body, decision: r.decision, decidedAt: r.decided_at, decidedBy: name(r.decided_by) || null,
+    id: r.id, kind: r.kind, title: r.title, body: r.body, bodyZh: r.body_zh,
+    sources: (srcs.get(r.id) ?? []).map(({ shot, ...rest }) => ({ ...rest, shotUrl: shotUrl(shot) })),
+    decision: r.decision, decidedAt: r.decided_at, decidedBy: name(r.decided_by) || null,
     notes: notes.filter((n) => n.item_id === r.id).map((n) => ({ id: n.id, body: n.body, createdAt: n.created_at, author: name(n.author_id) || 'Shawn', mine: n.author_id === userId })),
   }));
 }

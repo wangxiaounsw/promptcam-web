@@ -30,3 +30,5 @@ create index if not exists review_item_notes_item on public.review_item_notes (i
 
 alter table public.review_items enable row level security;
 alter table public.review_item_notes enable row level security;
+alter table public.review_items add column if not exists body_zh text; -- 文章的中文对照，和 body 一段对一段
+alter table public.review_items add column if not exists sources jsonb not null default '[]'::jsonb; -- 文章的出处：[{ id, fact, source, date, url?, shot? }]

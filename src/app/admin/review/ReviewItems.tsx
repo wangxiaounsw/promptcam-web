@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { DECISIONS, DECISION_NAME, KIND_NAME, type Decision, type ItemKind, type ReviewItem } from '@/lib/studio/review-items';
 import { errorText, send, studioFetch } from '../api';
 import { showToast } from '../ui';
+import ArticleBody from './ArticleBody';
 
 /**
  * 审稿页的「话题」和「文章」两栏：一条一张卡，客户选 同意 / 不同意 / 以后再说，下面可以留很多条意见。
@@ -19,32 +20,7 @@ const TONE: Record<Decision, string> = {
 const when = (iso: string) =>
   new Date(iso).toLocaleString('zh-CN', { timeZone: 'Australia/Melbourne', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 
-/** **粗体** 和其余文字 */
-function inline(text: string): ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-    part.startsWith('**') && part.endsWith('**') ? <strong key={i}>{part.slice(2, -2)}</strong> : <span key={i}>{part}</span>);
-}
-
-/** 文章正文：只认标题、列表、粗体和段落，够看就行 */
-function Body({ text }: { text: string }) {
-  return (
-    <div lang="en" className="flex flex-col gap-2.5 text-[16px] leading-[1.7]">
-      {text.split(/\n{2,}/).map((block, i) => {
-        const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
-        if (!lines.length) return null;
-        const head = /^(#{1,4})\s+(.*)$/.exec(lines[0]);
-        if (head && lines.length === 1) return <h3 key={i} className="mt-2 text-[18px] font-bold leading-[1.4]">{inline(head[2])}</h3>;
-        if (lines.every((l) => /^[-*]\s+/.test(l))) {
-          return <ul key={i} className="flex list-disc flex-col gap-1.5 pl-5">{lines.map((l, k) => <li key={k}>{inline(l.replace(/^[-*]\s+/, ''))}</li>)}</ul>;
-        }
-        return <p key={i}>{inline(lines.join(' '))}</p>;
-      })}
-    </div>
-  );
-}
-
-function Card({ item, isAdmin, act }: { item: ReviewItem; isAdmin: boolean; act: (body: object, done?: string) => Promise<boolean> }) {
-  const [open, setOpen] = useState(item.kind === 'topic');
+function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boolean; act: (body: object, done?: string) => Promise<boolean>; reader?: boolean }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
@@ -54,33 +30,24 @@ function Card({ item, isAdmin, act }: { item: ReviewItem; isAdmin: boolean; act:
     setBusy(false);
     return ok;
   };
-  const long = item.body.length > 400;
 
   return (
-    <article className="flex flex-col gap-3 rounded-2xl bg-[var(--bg-raised)] p-5">
+    <article className={`flex flex-col gap-3 rounded-2xl bg-[var(--bg-raised)] ${reader ? 'p-6 md:p-8' : 'p-5'}`}>
       <div className="flex items-start justify-between gap-3">
-        <h2 lang="en" className="text-[19px] font-bold leading-[1.35]">{item.title}</h2>
+        <h2 lang="en" className={reader ? 'text-[26px] font-bold leading-[1.3] md:text-[30px]' : 'text-[19px] font-bold leading-[1.35]'}>{item.title}</h2>
         {isAdmin && (
           <button type="button" disabled={busy} onClick={() => (sure ? run({ action: 'remove', id: item.id }, '删掉了') : setSure(true))} className="shrink-0 text-[13px] text-[var(--muted)] hover:text-[var(--record)]">
             {sure ? '再点一次确认删除' : '删除'}
           </button>
         )}
       </div>
-      {item.body && (
-        open ? (
-          <>
-            {item.kind === 'article' ? <Body text={item.body} /> : <p className="whitespace-pre-wrap text-[15px] leading-[1.7] text-[var(--muted)]">{item.body}</p>}
-            {item.kind === 'article' && long && <button type="button" onClick={() => setOpen(false)} className="h-10 self-start text-[14px] font-medium text-[var(--accent)]">收起全文</button>}
-          </>
-        ) : (
-          <>
-            <p lang="en" className="line-clamp-3 text-[15px] leading-[1.7] text-[var(--muted)]">{item.body.replace(/[#*]/g, '').slice(0, 320)}</p>
-            <button type="button" onClick={() => setOpen(true)} className="h-11 self-start rounded-xl border-[1.5px] border-[var(--line)] bg-white px-4 text-[15px] font-semibold text-[var(--accent)]">看全文</button>
-          </>
-        )
+      {reader ? (
+        <ArticleBody body={item.body} zh={item.bodyZh} sources={item.sources} />
+      ) : (
+        item.body && <p className="whitespace-pre-wrap text-[15px] leading-[1.7] text-[var(--muted)]">{item.body}</p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-[var(--row-line)] pt-3">
+      <div className={`flex flex-wrap items-center gap-2 border-t border-[var(--row-line)] ${reader ? 'mt-4 pt-5' : 'pt-3'}`}>
         {DECISIONS.map((d) => (
           <button
             key={d}
@@ -134,6 +101,7 @@ function Card({ item, isAdmin, act }: { item: ReviewItem; isAdmin: boolean; act:
 export default function ReviewItems({ kind, items, isAdmin, company, onItems }: { kind: ItemKind; items: ReviewItem[]; isAdmin: boolean; company: string; onItems: (items: ReviewItem[]) => void }) {
   const [draft, setDraft] = useState('');
   const [adding, setAdding] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
   const act = async (body: object, done?: string): Promise<boolean> => {
     try {
       const r = await studioFetch<Reply>('/api/studio/review-items', send('POST', body));
@@ -146,13 +114,14 @@ export default function ReviewItems({ kind, items, isAdmin, company, onItems }: 
     }
   };
   const list = items.filter((i) => i.kind === kind);
+  const current = list.find((i) => i.id === picked) ?? list.find((i) => i.decision === null) ?? list[0] ?? null;
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+    <div className={`mx-auto flex w-full flex-col gap-4 ${kind === 'article' ? 'max-w-6xl' : 'max-w-3xl'}`}>
       <p className="text-[15px] leading-[1.7] text-[var(--muted)]">
         {kind === 'topic'
           ? '接下来打算做的话题。每个选一下：同意就排进去做，不同意就不做，拿不准选「以后再说」。有想法写在下面，可以写很多条。'
-          : '每集配套的文章。看完选一下，哪里要改写在下面，可以写很多条。'}
+          : '每集配套的文章，英文下面是中文意思。看完在文章末尾选一下，哪里要改写在下面，可以写很多条。'}
       </p>
       {isAdmin && kind === 'topic' && (
         <section className="flex flex-col gap-2 rounded-2xl border-[1.5px] border-dashed border-[var(--line)] p-4">
@@ -182,7 +151,30 @@ export default function ReviewItems({ kind, items, isAdmin, company, onItems }: 
             : `现在没有要看的${KIND_NAME[kind]}。Shawn 送来以后会在这里出现。`}
         </p>
       )}
-      {list.map((item) => <Card key={item.id} item={item} isAdmin={isAdmin} act={act} />)}
+      {kind === 'topic' && list.map((item) => <Card key={item.id} item={item} isAdmin={isAdmin} act={act} />)}
+      {kind === 'article' && current && (
+        <div className="flex flex-wrap items-start gap-6">
+          <nav aria-label="要看的几篇文章" className="flex w-full flex-col gap-3 md:sticky md:top-4 md:w-auto md:max-w-[300px] md:flex-[1_1_240px]">
+            {list.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => { setPicked(a.id); window.scrollTo({ top: 0 }); }}
+                aria-current={a.id === current.id ? 'true' : undefined}
+                className={`flex flex-col gap-1 rounded-2xl border-2 bg-[var(--bg-raised)] px-4 py-3.5 text-left ${a.id === current.id ? 'border-[var(--accent)]' : 'border-transparent'}`}
+              >
+                <strong lang="en" className="text-[15px] leading-[1.35]">{a.title}</strong>
+                <span className={`text-[13px] font-semibold ${a.decision === 'agree' ? 'text-[var(--accent-dim)]' : a.decision === 'disagree' ? 'text-[var(--record)]' : 'text-[var(--viewing)]'}`}>
+                  {a.decision ? DECISION_NAME[a.decision] : '等你看'}{a.notes.length > 0 ? ` · ${a.notes.length} 条意见` : ''}
+                </span>
+              </button>
+            ))}
+          </nav>
+          <div className="min-w-0 flex-[999_1_560px]">
+            <Card key={current.id} item={current} isAdmin={isAdmin} act={act} reader />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -13,9 +13,14 @@ export const DECISION_NAME: Record<Decision, string> = { agree: '同意', disagr
 
 export const ITEM_LIMITS = { title: 200, body: 40000, note: 2000, batch: 30 };
 
+/** 文章里 (F3) 这种标记指向的出处。shotUrl 是官方页面截图（一小时有效的签名链接） */
+export type ItemSource = { id: string; fact: string; source: string; date: string; url: string | null; shotUrl: string | null };
 export type ItemNote = { id: string; body: string; createdAt: string; author: string; mine: boolean };
 export type ReviewItem = {
   id: string; kind: ItemKind; title: string; body: string;
+  /** 中文对照：和 body 一段对一段（空行分段）；没有是 null */
+  bodyZh: string | null;
+  sources: ItemSource[];
   decision: Decision | null; decidedAt: string | null; decidedBy: string | null;
   notes: ItemNote[];
 };
@@ -56,3 +61,28 @@ export function parseTopics(raw: unknown): Result<{ title: string; body: string 
 
 /** 还没表态的有几条（「以后再说」算表过态） */
 export const waitingCount = (items: { decision: Decision | null }[]): number => items.filter((i) => i.decision === null).length;
+
+/** 正文按空行切成段 */
+export const toParas = (text: string): string[] => text.replace(/\r\n/g, '\n').split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
+
+/** 一段英文配一段中文；段数对不上就不配（宁可没有中文，也不能配错段）。'…' 是还没翻的段 */
+export function pairParas(body: string, zh: string | null): { en: string; zh: string }[] {
+  const en = toParas(body);
+  const cn = zh ? toParas(zh) : [];
+  const ok = cn.length === en.length;
+  return en.map((block, i) => ({ en: block, zh: ok && cn[i] !== '…' ? cn[i] : '' }));
+}
+
+/** 数据库里存的出处（制作台推过来的 json）收拾成能用的样子；shot 是存储路径，由接口换成签名链接 */
+export function cleanSources(raw: unknown): (Omit<ItemSource, 'shotUrl'> & { shot: string | null })[] {
+  if (!Array.isArray(raw)) return [];
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  return raw
+    .map((r) => (r && typeof r === 'object' ? (r as Record<string, unknown>) : {}))
+    .filter((r) => /^F\d+$/.test(text(r.id)))
+    .map((r) => ({
+      id: text(r.id), fact: text(r.fact), source: text(r.source), date: text(r.date),
+      url: /^https:\/\//.test(text(r.url)) ? text(r.url) : null,
+      shot: text(r.shot) || null,
+    }));
+}
