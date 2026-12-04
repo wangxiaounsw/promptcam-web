@@ -9,6 +9,7 @@ import { showToast } from '../ui';
 import Cover, { COVER_STYLES, STYLE_NAME } from './Cover';
 import NotesEditor from './NotesEditor';
 import Phone from './Phone';
+import SocialProfile, { type SocialKind } from './SocialProfile';
 import { uploadImage, type ImageKind } from './upload';
 import YoutubeChannel, { CHANNEL_WIDTH, type ChannelVideo } from './YoutubeChannel';
 
@@ -23,7 +24,9 @@ import YoutubeChannel, { CHANNEL_WIDTH, type ChannelVideo } from './YoutubeChann
  * 主色、风格、放不放人物和主页文字一样，存在正在看的这家公司名下（xhs_showcases.look），这家公司的人打开看到的是同一份。
  */
 
-type Platform = 'xhs' | 'yt';
+type Platform = 'xhs' | 'yt' | SocialKind;
+const PLATFORMS: readonly (readonly [Platform, string])[] = [['xhs', '小红书'], ['ig', 'Instagram'], ['tt', 'TikTok'], ['yt', '视频频道 · 横版']];
+const PLATFORM_NAME: Record<Platform, string> = { xhs: '小红书主页', ig: 'Instagram 主页', tt: 'TikTok 主页', yt: '视频频道' };
 type Saving = 'idle' | 'saving' | 'saved' | 'failed';
 /** 一屏放几张封面才看得出账号的样子 */
 const FULL_PAGE = 8;
@@ -102,7 +105,8 @@ export default function ShowcasePage() {
   const lookKey = `showcase-yt-${ctx?.viewing?.id ?? 'none'}`;
 
   useEffect(() => {
-    setPlatform(readLocal<{ platform: Platform }>('showcase-platform', { platform: 'xhs' }).platform === 'yt' ? 'yt' : 'xhs');
+    const saved = readLocal<{ platform: Platform }>('showcase-platform', { platform: 'xhs' }).platform;
+    setPlatform(PLATFORMS.some(([id]) => id === saved) ? saved : 'xhs');
   }, []);
 
   const pickPlatform = (p: Platform) => {
@@ -239,7 +243,7 @@ export default function ShowcasePage() {
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h1 className="text-[22px] font-bold">主页预览</h1>
         <div role="tablist" aria-label="看哪个平台的样子" className="flex overflow-hidden rounded-xl border-[1.5px] border-[var(--line)] bg-[var(--bg-raised)] text-[14px]">
-          {([['xhs', '小红书 · 竖版'], ['yt', '视频频道 · 横版']] as const).map(([id, name]) => (
+          {PLATFORMS.map(([id, name]) => (
             <button
               key={id}
               type="button"
@@ -253,7 +257,7 @@ export default function ShowcasePage() {
           ))}
         </div>
         <p className="w-full text-[14px] text-[var(--muted)]">
-          {ctx?.viewing?.name ?? ''} 的{yt ? '视频频道' : '小红书主页'}做出来是什么样。改完自动保存在 {ctx?.viewing?.name ?? '这家公司'} 名下，这家公司的人打开看到的是同一份。
+          {ctx?.viewing?.name ?? ''} 的{PLATFORM_NAME[platform]}做出来是什么样。改完自动保存在 {ctx?.viewing?.name ?? '这家公司'} 名下，这家公司的人打开看到的是同一份。
           <span role="status" className={`ml-2 font-semibold ${saving === 'failed' ? 'text-[var(--record)]' : 'text-[var(--accent)]'}`}>
             {saving === 'saving' ? '保存中…' : saving === 'saved' ? '✓ 已保存' : saving === 'failed' ? '没存上，再改一下会重试' : ''}
           </span>
@@ -264,7 +268,7 @@ export default function ShowcasePage() {
           <section className="flex flex-col gap-3 rounded-2xl bg-[var(--bg-raised)] p-4">
             <h2 className="text-[17px] font-bold">账号</h2>
             {text('name', '名字', 24)}
-            <div className="grid grid-cols-2 gap-3">{text('redId', '小红书号', 16)}{text('ip', 'IP 属地', 16)}</div>
+            <div className="grid grid-cols-2 gap-3">{text('redId', '账号（小红书号 / 用户名）', 16)}{text('ip', 'IP 属地', 16)}</div>
             <div className="grid grid-cols-3 gap-3">{text('follows', '关注', 16)}{text('fans', '粉丝', 16)}{text('likes', '获赞与收藏', 16)}</div>
             <label className={label}>简介（每行一条）
               <textarea className={`${field} h-28 py-2`} value={draft.bio} maxLength={300} onChange={(e) => edit('bio', e.target.value)} />
@@ -359,6 +363,11 @@ export default function ShowcasePage() {
               scale={channelScale}
             />
             <p className="text-[12px] text-[var(--muted)]">预览示意，不是任何视频平台的官方页面。封面上的人物是示例。</p>
+          </div>
+        ) : platform === 'ig' || platform === 'tt' ? (
+          <div ref={phoneBox} className="flex flex-col items-center gap-3 lg:sticky lg:top-24">
+            <SocialProfile kind={platform} profile={fromDraft(draft)} avatarUrl={data.avatarUrl} notes={tall} drafts={extra} look={look} people={look.person ? XIAOXIA : []} scale={Math.min(1, scale * 1.15)} />
+            <p className="max-w-[420px] text-center text-[12px] text-[var(--muted)]">预览示意，不是 {platform === 'ig' ? 'Instagram' : 'TikTok'} 的官方页面。格子按真实比例（3:4）画；点一张封面，看它发出去的样子和会被裁掉、盖住的位置。</p>
           </div>
         ) : (
           <div ref={phoneBox} className="flex flex-col items-center gap-3 lg:sticky lg:top-24">

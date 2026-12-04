@@ -3,9 +3,9 @@
  * 每条客户可以选 同意 / 不同意 / 以后再说，可以留多条意见。纯函数和类型，前后端和测试共用。
  */
 
-export const ITEM_KINDS = ['direction', 'topic', 'article'] as const;
+export const ITEM_KINDS = ['direction', 'topic', 'article', 'carousel'] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
-export const KIND_NAME: Record<ItemKind, string> = { direction: '近期方向', topic: '话题', article: '文章' };
+export const KIND_NAME: Record<ItemKind, string> = { direction: '近期方向', topic: '话题', article: '文章', carousel: '图文' };
 
 export const DECISIONS = ['agree', 'disagree', 'later'] as const;
 export type Decision = (typeof DECISIONS)[number];
@@ -21,6 +21,8 @@ export type ReviewItem = {
   /** 中文对照：和 body 一段对一段（空行分段）；没有是 null */
   bodyZh: string | null;
   sources: ItemSource[];
+  /** 图文的图片，按顺序（一小时有效的签名链接）；别的类型是空的 */
+  images: string[];
   decision: Decision | null; decidedAt: string | null; decidedBy: string | null;
   notes: ItemNote[];
 };

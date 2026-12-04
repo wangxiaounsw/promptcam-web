@@ -22,10 +22,10 @@ export const runtime = 'nodejs';
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ITEM = 'id, kind, title, body, body_zh, sources, decision, decided_at, decided_by, position, created_at';
+const ITEM = 'id, kind, title, body, body_zh, sources, images, decision, decided_at, decided_by, position, created_at';
 
 type Row = {
-  id: string; kind: ItemKind; title: string; body: string; body_zh: string | null; sources: unknown; decision: Decision | null;
+  id: string; kind: ItemKind; title: string; body: string; body_zh: string | null; sources: unknown; images: unknown; decision: Decision | null;
   decided_at: string | null; decided_by: string | null; position: number; created_at: string;
 };
 type NoteRow = { id: string; item_id: string; author_id: string | null; body: string; created_at: string };
@@ -54,12 +54,14 @@ async function load(orgId: string, userId: string): Promise<ReviewItem[] | null>
   const name = (id: string | null) => (id ? people.get(id)?.name ?? '' : '');
   // 出处的截图：一次签完。签不出来就当没有截图，不挡文章
   const srcs = new Map(rows.map((r) => [r.id, cleanSources(r.sources)]));
-  const paths = [...srcs.values()].flat().map((x) => x.shot).filter((x): x is string => Boolean(x));
+  const pics = new Map(rows.map((r) => [r.id, Array.isArray(r.images) ? r.images.filter((x): x is string => typeof x === 'string' && x.startsWith('review/')).slice(0, 20) : []]));
+  const paths = [...[...srcs.values()].flat().map((x) => x.shot).filter((x): x is string => Boolean(x)), ...[...pics.values()].flat()];
   const signed = paths.length ? (await db.storage.from(PRIVATE_BUCKET).createSignedUrls(paths, 3600)).data ?? [] : [];
   const shotUrl = (path: string | null) => (path ? signed.find((x) => x.path === path)?.signedUrl ?? null : null);
   return rows.map((r) => ({
     id: r.id, kind: r.kind, title: r.title, body: r.body, bodyZh: r.body_zh,
     sources: (srcs.get(r.id) ?? []).map(({ shot, ...rest }) => ({ ...rest, shotUrl: shotUrl(shot) })),
+    images: (pics.get(r.id) ?? []).map((p) => shotUrl(p)).filter((x): x is string => Boolean(x)),
     decision: r.decision, decidedAt: r.decided_at, decidedBy: name(r.decided_by) || null,
     notes: notes.filter((n) => n.item_id === r.id).map((n) => ({ id: n.id, body: n.body, createdAt: n.created_at, author: name(n.author_id) || 'Shawn', mine: n.author_id === userId })),
   }));

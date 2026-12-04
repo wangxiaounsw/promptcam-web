@@ -66,6 +66,22 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
             </button>
           </div>
         </div>
+      ) : item.kind === 'carousel' ? (
+        <div className="flex flex-col gap-4">
+          <p className="text-[14px] leading-[1.6] text-[var(--muted)]">一共 {item.images.length} 张，按发布时的顺序排。往右滑着看，点一张可以看大图。</p>
+          <div className="flex snap-x gap-3 overflow-x-auto pb-2" aria-label={`「${item.title}」的 ${item.images.length} 张图`}>
+            {item.images.map((src, i) => (
+              <a key={src} href={src} target="_blank" rel="noreferrer" className="block w-[260px] shrink-0 snap-start overflow-hidden rounded-xl border border-[var(--line)] md:w-[320px]">
+                {/* eslint-disable-next-line @next/next/no-img-element -- signed storage links, no image optimisation */}
+                <img src={src} alt={`第 ${i + 1} 张`} loading="lazy" className="block w-full" />
+              </a>
+            ))}
+          </div>
+          <div className="flex flex-col gap-2">
+            <h3 className="text-[15px] font-bold">配文（发布时写在图片下面的文字）</h3>
+            <p lang="en" className="whitespace-pre-wrap rounded-xl bg-white px-4 py-3.5 text-[15px] leading-[1.7]">{item.body}</p>
+          </div>
+        </div>
       ) : reader ? (
         <ArticleBody body={item.body} zh={item.bodyZh} sources={item.sources} />
       ) : (
@@ -107,7 +123,7 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
           onChange={(e) => setNote(e.target.value)}
           rows={2}
           aria-label={`给「${item.title}」留意见`}
-          placeholder={item.kind === 'topic' ? '想补充的：为什么不做、想换成什么角度、什么时候再说…' : item.kind === 'direction' ? '要调整的地方，或者上面问题的回答…' : '哪一段不对、想加什么、想删什么…'}
+          placeholder={item.kind === 'topic' ? '想补充的：为什么不做、想换成什么角度、什么时候再说…' : item.kind === 'direction' ? '要调整的地方，或者上面问题的回答…' : item.kind === 'carousel' ? '哪一张要改、配文哪里不对、风格喜不喜欢…' : '哪一段不对、想加什么、想删什么…'}
           className="min-w-0 flex-[999_1_320px] resize-y rounded-xl border-[1.5px] border-[#8A9690] bg-white px-3.5 py-2.5 text-[15px] leading-[1.6] outline-none focus:border-[var(--accent)]"
         />
         <button
@@ -148,6 +164,8 @@ export default function ReviewItems({ kind, items, isAdmin, company, onItems }: 
           ? '接下来打算做的话题。每个选一下：同意就排进去做，不同意就不做，拿不准选「以后再说」。有想法写在下面，可以写很多条。'
           : kind === 'direction'
             ? '这一段时间我们打算做什么、不做什么。方向定了才去找话题、写文章，所以请先看这里。看完在末尾选一下，要调整的地方和里面问题的回答写在下面，可以写很多条。'
+            : kind === 'carousel'
+              ? '发在 Instagram、LinkedIn 这些平台上的图文：一组图片加一段配文。看完选一下，哪一张要改、配文哪里不对写在下面，可以写很多条。'
             : '每集配套的文章，英文下面是中文意思。看完在文章末尾选一下，哪里要改写在下面，可以写很多条。'}
       </p>
       {isAdmin && kind === 'topic' && (
@@ -174,14 +192,14 @@ export default function ReviewItems({ kind, items, isAdmin, company, onItems }: 
       {list.length === 0 && (
         <p className="rounded-2xl bg-[var(--bg-raised)] p-6 text-center text-[15px] text-[var(--muted)]">
           {isAdmin
-            ? kind === 'topic' ? `${company} 还没有要看的话题，在上面加。` : kind === 'direction' ? `${company} 还没有近期方向。` : `${company} 还没有送审的文章。在制作台运行 python push_review.py 推过来。`
+            ? kind === 'topic' ? `${company} 还没有要看的话题，在上面加。` : kind === 'direction' ? `${company} 还没有近期方向。` : kind === 'carousel' ? `${company} 还没有送审的图文。在制作台运行 python push_review.py carousel <文件夹> 推过来。` : `${company} 还没有送审的文章。在制作台运行 python push_review.py 推过来。`
             : `现在没有要看的${KIND_NAME[kind]}。Shawn 送来以后会在这里出现。`}
         </p>
       )}
       {kind === 'topic' && list.map((item) => <Card key={item.id} item={item} isAdmin={isAdmin} act={act} />)}
       {kind !== 'topic' && current && (
         <div className="flex flex-wrap items-start gap-6">
-          <nav aria-label={kind === 'direction' ? '各个时间段的方向' : '要看的几篇文章'} className="flex w-full flex-col gap-3 md:sticky md:top-4 md:w-auto md:max-w-[300px] md:flex-[1_1_240px]">
+          <nav aria-label={kind === 'direction' ? '各个时间段的方向' : kind === 'carousel' ? '要看的几组图文' : '要看的几篇文章'} className="flex w-full flex-col gap-3 md:sticky md:top-4 md:w-auto md:max-w-[300px] md:flex-[1_1_240px]">
             {list.map((a) => (
               <button
                 key={a.id}
