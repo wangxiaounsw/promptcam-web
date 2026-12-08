@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { admin } from '@/lib/auth';
 import {
-  approvalState, blankZhLine, carryZh, cleanBody, countChanged, replaceLine, reviewable, toBlocks,
+  approvalState, blankZhLine, carryZh, cleanBody, countChanged, replaceLine, reviewable, toBlocks, wasRecorded,
   type ReviewScript,
 } from '@/lib/studio/review';
 import { json, peopleById, requireStudioUser, type StudioUser } from '@/lib/studio/server';
@@ -12,7 +12,8 @@ export const runtime = 'nodejs';
 /**
  * 审稿页（/confirm）。客户对着中英对照看口播稿：改某一句、点「确认这篇」。意见走备注接口（posts/[id]/notes）。
  * （/api/studio/review 是稿子页的「核对」，和这里无关。）
- *   GET   → 这家公司里制作台送来审的（review_base 有值）、还没录的视频口播稿，切成一句一句
+ *   GET   → 这家公司里制作台送来审的（review_base 有值）、还没录的视频口播稿，切成一句一句；
+ *           另外 recorded 是送审过、已经录了的（只读，页面底部「已录 N 篇」）。已录的不在 loadOne 里，所以改不了
  *   PATCH { id, body }                  → 整篇改（一句一行）。没变的句子中文留着，改过和新加的清空，等制作台重翻
  *   PATCH { id, line, text }            → 换掉第 line 行英文（那一行中文清空，等制作台重翻）
  *   POST  { id, action: approve|unapprove } → 确认 / 取消确认。确认不锁稿
@@ -87,8 +88,8 @@ export async function GET(request: NextRequest) {
   if (g instanceof Response) return g;
   const db = admin();
   const [list, org, people] = await Promise.all([
-    db.from('scripts').select(COLUMNS).eq('org_id', g.orgId).eq('kind', 'video').eq('status', 'ready')
-      .in('stage', ['draft', 'final']).not('review_base', 'is', null),
+    db.from('scripts').select(COLUMNS).eq('org_id', g.orgId).eq('kind', 'video').neq('status', 'archived')
+      .not('review_base', 'is', null),
     db.from('organizations').select('name').eq('id', g.orgId).maybeSingle(),
     peopleById([g.user.id]),
   ]);
@@ -96,11 +97,14 @@ export async function GET(request: NextRequest) {
     console.error('review list', list.error);
     return json({ error: NOT_READY }, 502);
   }
-  const rows = ((list.data ?? []) as Row[]).filter(reviewable).sort(byEpisode);
+  const all = (list.data ?? []) as Row[];
+  const rows = all.filter(reviewable).sort(byEpisode);
+  const recorded = all.filter(wasRecorded).sort(byEpisode);
   return json({
     company: (org.data as { name: string } | null)?.name ?? '',
     me: { name: people.get(g.user.id)?.name ?? '', isAdmin: g.user.isAdmin },
     scripts: rows.map(view),
+    recorded: recorded.map(view),
   });
 }
 

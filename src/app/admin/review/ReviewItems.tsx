@@ -1,14 +1,23 @@
 'use client';
 
 import { useState } from 'react';
-import { DECISIONS, DECISION_NAME, KIND_NAME, type Decision, type ItemKind, type ReviewItem } from '@/lib/studio/review-items';
+import {
+  DECISIONS, DECISION_NAME, KIND_NAME, defaultFilter, filterCounts, matchesFilter,
+  type Decision, type Filter, type ItemKind, type ReviewItem,
+} from '@/lib/studio/review-items';
 import { errorText, send, studioFetch } from '../api';
 import { showToast } from '../ui';
 import ArticleBody from './ArticleBody';
+import ItemNav from './ItemNav';
+import { siteNote } from '@/lib/studio/web-articles';
+import Covers from './Covers';
+import SitePreview from './SitePreview';
+import ArticleIndex from './ArticleIndex';
 
 /**
  * 审稿页的「话题」和「文章」两栏：一条一张卡，客户选 同意 / 不同意 / 以后再说，下面可以留很多条意见。
  * 话题由管理员在这里加（一行一个）；文章由制作台推过来。表态可以改，再点一次同一个按钮是撤回。
+ * 归档的（item.archived 有值）客户只能看：不显示表态按钮、留意见和修改全文；管理员可以「拿回来」。
  */
 type Reply = { items: ReviewItem[]; isAdmin: boolean };
 
@@ -25,6 +34,9 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
   const [draft, setDraft] = useState<string | null>(null); // 近期方向：正在整篇改的文字，null = 没在改
+  const readOnly = !isAdmin && item.archived !== null;
+  const [view, setView] = useState<'site' | 'zh'>('site'); // 文章：网站上的样子 / 中英对照
+  const asSite = item.kind === 'article' && reader && view === 'site';
   const run = async (body: object, done?: string) => {
     setBusy(true);
     const ok = await act(body, done);
@@ -35,14 +47,38 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
   return (
     <article className={`flex flex-col gap-3 rounded-2xl bg-[var(--bg-raised)] ${reader ? 'p-6 md:p-8' : 'p-5'}`}>
       <div className="flex items-start justify-between gap-3">
-        <h2 lang={item.kind === 'direction' ? undefined : 'en'} className={reader ? 'text-[26px] font-bold leading-[1.3] md:text-[30px]' : 'text-[19px] font-bold leading-[1.35]'}>{item.title}</h2>
+        <h2 lang={item.kind === 'direction' ? undefined : 'en'} className={asSite ? 'sr-only' : reader ? 'text-[26px] font-bold leading-[1.3] md:text-[30px]' : 'text-[19px] font-bold leading-[1.35]'}>{item.title}</h2>
         {isAdmin && (
           <button type="button" disabled={busy} onClick={() => (sure ? run({ action: 'remove', id: item.id }, '删掉了') : setSure(true))} className="shrink-0 text-[13px] text-[var(--muted)] hover:text-[var(--record)]">
             {sure ? '再点一次确认删除' : '删除'}
           </button>
         )}
       </div>
-      {item.kind === 'direction' && draft === null && (
+      {item.archived && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-[var(--bg)] px-4 py-2.5 text-[14px] text-[var(--muted)]">
+          <span>已归档 · {item.archived}{readOnly ? '。只能看，有想法请联系 Shawn。' : ''}</span>
+          {isAdmin && item.kind !== 'direction' && (
+            <button type="button" disabled={busy} onClick={() => run({ action: 'restore', id: item.id }, '拿回来了')} className="font-bold text-[var(--accent)]">
+              拿回来
+            </button>
+          )}
+        </div>
+      )}
+      {item.kind === 'article' && siteNote(item, Date.now()) && (
+        <p className="rounded-xl bg-[var(--accent-tint)] px-4 py-2.5 text-[14px] leading-[1.6] text-[var(--accent-dim)]">{siteNote(item, Date.now())}</p>
+      )}
+      {item.kind === 'article' && reader && (
+        <div role="group" aria-label="文章怎么看" className="flex self-start rounded-xl bg-[var(--bg)] p-1 text-[14px]">
+          {([['site', '网站上的样子'], ['zh', '中英对照和出处核对']] as const).map(([v, label]) => (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
+              className={`h-9 rounded-lg px-4 ${view === v ? 'bg-white font-bold text-[var(--accent)] shadow-sm' : 'text-[var(--muted)]'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {item.covers && !asSite && <Covers title={item.title} covers={item.covers} />}
+      {item.kind === 'direction' && draft === null && !readOnly && (
         <button type="button" onClick={() => setDraft(item.body)} className="h-11 self-start rounded-xl border-[1.5px] border-[var(--accent)] bg-white px-5 text-[15px] font-bold text-[var(--accent)]">
           修改全文
         </button>
@@ -82,6 +118,8 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
             <p lang="en" className="whitespace-pre-wrap rounded-xl bg-white px-4 py-3.5 text-[15px] leading-[1.7]">{item.body}</p>
           </div>
         </div>
+      ) : asSite ? (
+        <SitePreview title={item.title} body={item.body} sources={item.sources} webOn={item.webOn} covers={item.covers} />
       ) : reader ? (
         <ArticleBody body={item.body} zh={item.bodyZh} sources={item.sources} />
       ) : (
@@ -89,6 +127,11 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
       )}
 
       <div className={`flex flex-wrap items-center gap-2 border-t border-[var(--row-line)] ${reader ? 'mt-4 pt-5' : 'pt-3'}`}>
+        {readOnly ? (
+          <span className="text-[14px] text-[var(--muted)]">
+            {item.decision ? `当时选的是「${DECISION_NAME[item.decision]}」${item.decidedAt ? `（${item.decidedBy ?? ''} ${when(item.decidedAt)}）` : ''}` : '当时没有选'}
+          </span>
+        ) : (<>
         {DECISIONS.map((d) => (
           <button
             key={d}
@@ -104,6 +147,7 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
         <span className="text-[13px] text-[var(--muted)]">
           {item.decision && item.decidedAt ? `${item.decidedBy ?? ''} ${when(item.decidedAt)} 选的，再点一次是撤回` : '还没选'}
         </span>
+        </>)}
       </div>
 
       {item.notes.length > 0 && (
@@ -117,7 +161,7 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap items-end gap-2">
+      {!readOnly && <div className="flex flex-wrap items-end gap-2">
         <textarea
           value={note}
           onChange={(e) => setNote(e.target.value)}
@@ -134,16 +178,61 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
         >
           留意见
         </button>
-      </div>
+      </div>}
     </article>
   );
 }
 
-export default function ReviewItems({ kind, items, isAdmin, company, onItems }: { kind: ItemKind; items: ReviewItem[]; isAdmin: boolean; company: string; onItems: (items: ReviewItem[]) => void }) {
+/** 话题栏底部「已处理 N 个」：一行一个，标题 + 原因；写成文章的可以点过去看那一篇 */
+function DoneTopics({ list, articles, isAdmin, act, onOpen }: {
+  list: ReviewItem[]; articles: ReviewItem[]; isAdmin: boolean;
+  act: (body: object, done?: string) => Promise<boolean>; onOpen?: (articleId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  if (list.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="h-11 self-start rounded-xl border-[1.5px] border-dashed border-[var(--line)] px-4 text-[14px] text-[var(--muted)]">
+        {open ? '收起' : '看看'}已处理的 {list.length} 个话题
+      </button>
+      {open && (
+        <ul className="grid gap-2">
+          {list.map((t) => {
+            const article = t.doneRef ? articles.find((a) => a.ref === t.doneRef) : undefined;
+            return (
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl bg-[var(--bg)] px-4 py-3">
+                <span className="min-w-0 flex-[999_1_260px] text-[15px] text-[var(--muted)]">{t.title}</span>
+                <span className="flex items-center gap-3 text-[13px] font-semibold">
+                  {article && onOpen ? (
+                    <button type="button" onClick={() => onOpen(article.id)} className="text-[var(--accent)] underline underline-offset-2">{t.archived}</button>
+                  ) : (
+                    <span className={t.archived === '不做' ? 'text-[var(--record)]' : 'text-[var(--accent-dim)]'}>{t.archived}</span>
+                  )}
+                  {isAdmin && <button type="button" onClick={() => act({ action: 'restore', id: t.id }, '拿回来了')} className="text-[var(--muted)] hover:text-[var(--accent)]">拿回来</button>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export default function ReviewItems({ kind, items, isAdmin, company, onItems, pick = null, onOpenArticle }: {
+  kind: ItemKind; items: ReviewItem[]; isAdmin: boolean; company: string; onItems: (items: ReviewItem[]) => void;
+  /** 一进来就打开这一条（话题栏点「已写成第 N 集」跳过来时） */
+  pick?: string | null;
+  onOpenArticle?: (articleId: string) => void;
+}) {
   const [draft, setDraft] = useState('');
   const [adding, setAdding] = useState(false);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(pick);
+  const [filter, setFilter] = useState<Filter | null>(pick ? 'all' : null);
+  const [category, setCategory] = useState('');
   const act = async (body: object, done?: string): Promise<boolean> => {
+    // 表态以后这一篇可能从当前筛选里移走：右边先停在这一篇，等客户自己点下一篇
+    if (current) setPicked((p) => p ?? current.id);
     try {
       const r = await studioFetch<Reply>('/api/studio/review-items', send('POST', body));
       onItems(r.items);
@@ -155,7 +244,15 @@ export default function ReviewItems({ kind, items, isAdmin, company, onItems }: 
     }
   };
   const list = items.filter((i) => i.kind === kind);
-  const current = list.find((i) => i.id === picked) ?? list.find((i) => i.decision === null) ?? list[0] ?? null;
+  const inCat = list.filter((i) => !category || i.category === category);
+  const shownFilter = filter ?? defaultFilter(filterCounts(inCat));
+  const visible = inCat.filter((i) => !i.archived && matchesFilter(i, shownFilter));
+  // 文章先看标题页（和网站 Blog 页一样），点了哪篇才打开；别的类型照旧左边列表、右边一条
+  const current = kind === 'article'
+    ? list.find((i) => i.id === picked) ?? null
+    : list.find((i) => i.id === picked) ?? visible[0] ?? list.find((i) => !i.archived) ?? list[0] ?? null;
+  const openTopics = list.filter((i) => !i.archived);
+  const doneTopics = list.filter((i) => i.archived);
 
   return (
     <div className={`mx-auto flex w-full flex-col gap-4 ${kind !== 'topic' ? 'max-w-6xl' : 'max-w-3xl'}`}>
@@ -166,7 +263,8 @@ export default function ReviewItems({ kind, items, isAdmin, company, onItems }: 
             ? '这一段时间我们打算做什么、不做什么。方向定了才去找话题、写文章，所以请先看这里。看完在末尾选一下，要调整的地方和里面问题的回答写在下面，可以写很多条。'
             : kind === 'carousel'
               ? '发在 Instagram、LinkedIn 这些平台上的图文：一组图片加一段配文。看完选一下，哪一张要改、配文哪里不对写在下面，可以写很多条。'
-            : '每集配套的文章，英文下面是中文意思。看完在文章末尾选一下，哪里要改写在下面，可以写很多条。'}
+            : current ? '这是文章在 bizzyfinance.com.au 上的样子。看完在最下面选一下，哪里要改写在下面，可以写很多条。想看中文对照和出处截图，点上面的「中英对照和出处核对」。'
+            : '和 Bizzy 网站上的文章列表一样排，每张卡片上写着审核情况。点一篇打开看。'}
       </p>
       {isAdmin && kind === 'topic' && (
         <section className="flex flex-col gap-2 rounded-2xl border-[1.5px] border-dashed border-[var(--line)] p-4">
@@ -196,25 +294,41 @@ export default function ReviewItems({ kind, items, isAdmin, company, onItems }: 
             : `现在没有要看的${KIND_NAME[kind]}。Shawn 送来以后会在这里出现。`}
         </p>
       )}
-      {kind === 'topic' && list.map((item) => <Card key={item.id} item={item} isAdmin={isAdmin} act={act} />)}
-      {kind !== 'topic' && current && (
+      {kind === 'topic' && list.length > 0 && openTopics.length === 0 && (
+        <p className="rounded-2xl bg-[var(--bg-raised)] p-6 text-center text-[15px] text-[var(--muted)]">话题都处理完了。新的话题加进来会出现在这里。</p>
+      )}
+      {kind === 'topic' && openTopics.map((item) => <Card key={item.id} item={item} isAdmin={isAdmin} act={act} />)}
+      {kind === 'topic' && <DoneTopics list={doneTopics} articles={items.filter((i) => i.kind === 'article')} isAdmin={isAdmin} act={act} onOpen={onOpenArticle} />}
+      {kind === 'article' && list.length > 0 && !current && (
+        <ArticleIndex
+          list={list}
+          filter={shownFilter}
+          onFilter={setFilter}
+          category={category}
+          onCategory={setCategory}
+          onPick={(id) => { setPicked(id); window.scrollTo({ top: 0 }); }}
+        />
+      )}
+      {kind === 'article' && current && (
+        <div className="flex flex-col gap-4">
+          <button type="button" onClick={() => { setPicked(null); window.scrollTo({ top: 0 }); }} className="h-11 self-start rounded-xl border-[1.5px] border-[var(--line)] bg-white px-4 text-[15px] font-semibold">
+            ← 全部文章
+          </button>
+          <Card key={current.id} item={current} isAdmin={isAdmin} act={act} reader />
+        </div>
+      )}
+      {kind !== 'topic' && kind !== 'article' && current && (
         <div className="flex flex-wrap items-start gap-6">
-          <nav aria-label={kind === 'direction' ? '各个时间段的方向' : kind === 'carousel' ? '要看的几组图文' : '要看的几篇文章'} className="flex w-full flex-col gap-3 md:sticky md:top-4 md:w-auto md:max-w-[300px] md:flex-[1_1_240px]">
-            {list.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                onClick={() => { setPicked(a.id); window.scrollTo({ top: 0 }); }}
-                aria-current={a.id === current.id ? 'true' : undefined}
-                className={`flex flex-col gap-1 rounded-2xl border-2 bg-[var(--bg-raised)] px-4 py-3.5 text-left ${a.id === current.id ? 'border-[var(--accent)]' : 'border-transparent'}`}
-              >
-                <strong lang={kind === 'direction' ? undefined : 'en'} className="text-[15px] leading-[1.35]">{a.title}</strong>
-                <span className={`text-[13px] font-semibold ${a.decision === 'agree' ? 'text-[var(--accent-dim)]' : a.decision === 'disagree' ? 'text-[var(--record)]' : 'text-[var(--viewing)]'}`}>
-                  {a.decision ? DECISION_NAME[a.decision] : '等你看'}{a.notes.length > 0 ? ` · ${a.notes.length} 条意见` : ''}
-                </span>
-              </button>
-            ))}
-          </nav>
+          <ItemNav
+            kind={kind}
+            list={list}
+            currentId={current.id}
+            onPick={(id) => { setPicked(id); window.scrollTo({ top: 0 }); }}
+            filter={shownFilter}
+            onFilter={(f) => { setFilter(f); setPicked(null); }}
+            category={category}
+            onCategory={(c) => { setCategory(c); setPicked(null); }}
+          />
           <div className="min-w-0 flex-[999_1_560px]">
             <Card key={current.id} item={current} isAdmin={isAdmin} act={act} reader />
           </div>

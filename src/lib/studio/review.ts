@@ -155,6 +155,15 @@ export function reviewable(row: { kind: string; status: string; stage: string; b
     && (row.stage === 'draft' || row.stage === 'final') && row.body.trim() !== '';
 }
 
+/**
+ * 送审过、已经录了的稿子：审稿页底部「已录 N 篇」，客户只能看。
+ * 标成已录（status=recorded）或进度到了 已录 / 已剪 / 已发布 都算；移出口播库的（archived）不算。
+ */
+export function wasRecorded(row: { kind: string; status: string; stage: string; body: string; review_base: string | null }): boolean {
+  if (row.review_base === null || row.kind !== 'video' || row.status === 'archived' || row.body.trim() === '') return false;
+  return row.status === 'recorded' || row.stage === 'recorded' || row.stage === 'cut' || row.stage === 'published';
+}
+
 /** 审稿页上的一篇（接口回给页面的样子） */
 export type ReviewScript = {
   id: string; title: string; episode: number | null; recordBy: string | null;

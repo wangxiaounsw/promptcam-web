@@ -25,7 +25,67 @@ export type ReviewItem = {
   images: string[];
   decision: Decision | null; decidedAt: string | null; decidedBy: string | null;
   notes: ItemNote[];
+  /** 文章的分类（车贷 / 生意用车和 GST / 生意贷款），左边列表按它筛；没有是 null */
+  category: string | null;
+  /** 话题写成了哪一集（如 ep07） */
+  doneRef: string | null;
+  /** 文章、图文是哪一集（如 ep07），制作台推的时候写的 */
+  ref: string | null;
+  /** 文章排的上网站时间（Shawn 在「话题管理」排的，可以是将来）；没排是 null */
+  webOn: string | null;
+  /** 文章的封面（公开网址）：wide 横版 1200×630 上网站，tall 竖版 1080×1350 发社媒；别的类型是 null */
+  covers: { wide: string | null; tall: string | null } | null;
+  /** 归档的原因（「已写成第 07 集」「不做」「已发布」「已被新方向替代」）；null = 还在列表里。归档的客户只能看 */
+  archived: string | null;
 };
+
+/** 选了「不同意」的话题过多久归档：留一天给点错的人改回来 */
+export const DISAGREE_GRACE_MS = 24 * 60 * 60 * 1000;
+
+export const ARCHIVED_ERROR = '这一条已经归档了，有想法请联系 Shawn';
+
+type ArchiveInput = {
+  id: string; kind: ItemKind; decision: Decision | null; decidedAt: string | null;
+  doneRef: string | null; archivedAt: string | null;
+};
+
+/** 'ep07' → '07'；认不出就原样 */
+const episodeOf = (ref: string): string => /^ep(\d+)$/i.exec(ref.trim())?.[1] ?? ref.trim();
+
+/**
+ * 这一条归档了没有，归档了是什么原因。
+ * latestDirectionId：这家公司最新的一条近期方向，别的近期方向都算被替代了。
+ */
+export function archiveReason(item: ArchiveInput, now: number, latestDirectionId: string | null): string | null {
+  if (item.kind === 'topic') {
+    if (item.doneRef) return `已写成第 ${episodeOf(item.doneRef)} 集`;
+    if (item.decision === 'disagree' && item.decidedAt && now - Date.parse(item.decidedAt) >= DISAGREE_GRACE_MS) return '不做';
+    return null;
+  }
+  if (item.kind === 'direction') return latestDirectionId !== null && item.id !== latestDirectionId ? '已被新方向替代' : null;
+  return item.archivedAt ? '已发布' : null;
+}
+
+/** 左边列表顶上的状态筛选 */
+export const FILTERS = ['waiting', 'agree', 'disagree', 'later', 'all'] as const;
+export type Filter = (typeof FILTERS)[number];
+export const FILTER_NAME: Record<Filter, string> = { waiting: '等你看', agree: '同意', disagree: '不同意', later: '以后再说', all: '全部' };
+
+export const matchesFilter = (item: { decision: Decision | null }, f: Filter): boolean =>
+  f === 'all' ? true : f === 'waiting' ? item.decision === null : item.decision === f;
+
+/** 每个筛选下有几条（只算没归档的） */
+export function filterCounts(items: { decision: Decision | null; archived: string | null }[]): Record<Filter, number> {
+  const live = items.filter((i) => i.archived === null);
+  return Object.fromEntries(FILTERS.map((f) => [f, live.filter((i) => matchesFilter(i, f)).length])) as Record<Filter, number>;
+}
+
+/** 打开时停在哪个筛选：有等着看的就停在「等你看」，没有就「全部」 */
+export const defaultFilter = (counts: Record<Filter, number>): Filter => (counts.waiting > 0 ? 'waiting' : 'all');
+
+/** 这一栏有哪些分类（按出现的先后，去重） */
+export const categoriesOf = (items: { category: string | null }[]): string[] =>
+  [...new Set(items.map((i) => i.category).filter((c): c is string => Boolean(c)))];
 
 type Result<T> = { value: T; error: null } | { value: null; error: string };
 
@@ -69,8 +129,9 @@ export function parseTopics(raw: unknown): Result<{ title: string; body: string 
   return { value: out, error: null };
 }
 
-/** 还没表态的有几条（「以后再说」算表过态） */
-export const waitingCount = (items: { decision: Decision | null }[]): number => items.filter((i) => i.decision === null).length;
+/** 还没表态、也没归档的有几条（「以后再说」算表过态） */
+export const waitingCount = (items: { decision: Decision | null; archived?: string | null }[]): number =>
+  items.filter((i) => i.decision === null && !i.archived).length;
 
 /** 正文按空行切成段 */
 export const toParas = (text: string): string[] => text.replace(/\r\n/g, '\n').split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);

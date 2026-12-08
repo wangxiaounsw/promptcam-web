@@ -3,10 +3,11 @@ import { admin } from '@/lib/auth';
 import { mailReviewItem } from '@/lib/mail';
 import { PRIVATE_BUCKET } from '@/lib/studio/audio';
 import { cleanItemBody,
-  DECISION_NAME, KIND_NAME, cleanDecision, cleanNote, cleanSources, isKind, parseTopics,
+  ARCHIVED_ERROR, DECISION_NAME, KIND_NAME, archiveReason, cleanDecision, cleanNote, cleanSources, isKind, parseTopics,
   type Decision, type ItemKind, type ReviewItem,
 } from '@/lib/studio/review-items';
 import { json, peopleById, requireStudioUser, type StudioUser } from '@/lib/studio/server';
+import { coverOf } from '@/lib/studio/web-articles';
 
 export const runtime = 'nodejs';
 
@@ -17,17 +18,31 @@ export const runtime = 'nodejs';
  *   POST { action: 'note', id, body }           → 加一条意见（可以加很多条）
  *   POST { action: 'add', topics }              → 管理员加话题，一行一个（标题｜说明）
  *   POST { action: 'remove', id }               → 管理员删一条
+ *   POST { action: 'restore', id }              → 管理员把归档的一条拿回来（清掉 done_ref / archived_at；不做的话题撤回表态）
+ * 归档（lib/studio/review-items.ts 的 archiveReason）的条目客户只能看：decide / note 返回 400。
  * 文章由制作台推过来（制作台\push_review.py）。都走 service key，所以每次都按 user.orgId 查。
  * 客户表态或留意见时给 Fordexa 发一封信。
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ITEM = 'id, kind, title, body, body_zh, sources, images, decision, decided_at, decided_by, position, created_at';
+const ITEM = 'id, kind, title, body, body_zh, sources, images, decision, decided_at, decided_by, position, created_at, category, done_ref, archived_at, ref, web_published_at, web_cover, web_cover_tall';
 
 type Row = {
   id: string; kind: ItemKind; title: string; body: string; body_zh: string | null; sources: unknown; images: unknown; decision: Decision | null;
   decided_at: string | null; decided_by: string | null; position: number; created_at: string;
+  category: string | null; done_ref: string | null; archived_at: string | null; ref: string | null;
+  web_published_at: string | null; web_cover: string | null; web_cover_tall: string | null;
 };
+
+const reasonOf = (r: Row, latestDirectionId: string | null) =>
+  archiveReason({ id: r.id, kind: r.kind, decision: r.decision, decidedAt: r.decided_at, doneRef: r.done_ref, archivedAt: r.archived_at }, Date.now(), latestDirectionId);
+
+/** 最新的一条近期方向（和列表同样的排法：position，再按放进来的先后，取最后一条） */
+async function latestDirection(orgId: string): Promise<string | null> {
+  const { data } = await admin().from('review_items').select('id').eq('org_id', orgId).eq('kind', 'direction')
+    .order('position', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  return (data?.id as string | undefined) ?? null;
+}
 type NoteRow = { id: string; item_id: string; author_id: string | null; body: string; created_at: string };
 
 async function gate(request: NextRequest): Promise<{ user: StudioUser; orgId: string } | Response> {
@@ -57,6 +72,8 @@ async function load(orgId: string, userId: string): Promise<ReviewItem[] | null>
   const pics = new Map(rows.map((r) => [r.id, Array.isArray(r.images) ? r.images.filter((x): x is string => typeof x === 'string' && x.startsWith('review/')).slice(0, 20) : []]));
   const paths = [...[...srcs.values()].flat().map((x) => x.shot).filter((x): x is string => Boolean(x)), ...[...pics.values()].flat()];
   const signed = paths.length ? (await db.storage.from(PRIVATE_BUCKET).createSignedUrls(paths, 3600)).data ?? [] : [];
+  const directions = rows.filter((r) => r.kind === 'direction');
+  const latestDir = directions.length ? directions[directions.length - 1].id : null;
   const shotUrl = (path: string | null) => (path ? signed.find((x) => x.path === path)?.signedUrl ?? null : null);
   return rows.map((r) => ({
     id: r.id, kind: r.kind, title: r.title, body: r.body, bodyZh: r.body_zh,
@@ -64,6 +81,8 @@ async function load(orgId: string, userId: string): Promise<ReviewItem[] | null>
     images: (pics.get(r.id) ?? []).map((p) => shotUrl(p)).filter((x): x is string => Boolean(x)),
     decision: r.decision, decidedAt: r.decided_at, decidedBy: name(r.decided_by) || null,
     notes: notes.filter((n) => n.item_id === r.id).map((n) => ({ id: n.id, body: n.body, createdAt: n.created_at, author: name(n.author_id) || 'Shawn', mine: n.author_id === userId })),
+    category: r.category, doneRef: r.done_ref, ref: r.ref, webOn: r.kind === 'article' ? r.web_published_at : null,
+    covers: r.kind === 'article' ? { wide: coverOf(r.web_cover), tall: coverOf(r.web_cover_tall) } : null, archived: reasonOf(r, latestDir),
   }));
 }
 
@@ -119,6 +138,23 @@ export async function POST(request: NextRequest) {
     const { error } = await db.from('review_items').delete().eq('id', id).eq('org_id', g.orgId);
     if (error) return json({ error: '没删掉，稍后再试' }, 502);
     return respond(g);
+  }
+
+  if (body.action === 'restore') {
+    if (!g.user.isAdmin) return json({ error: 'Not authorised.' }, 403);
+    const undecide = item.kind === 'topic' && item.decision === 'disagree' ? { decision: null, decided_by: null, decided_at: null } : {};
+    const { error } = await db
+      .from('review_items')
+      .update({ done_ref: null, archived_at: null, ...undecide, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('org_id', g.orgId);
+    if (error) return json({ error: '没拿回来，稍后再试' }, 502);
+    return respond(g);
+  }
+
+  // 归档的客户只能看，不能再表态、留意见、改正文；管理员不受限
+  if (!g.user.isAdmin && reasonOf(item, item.kind === 'direction' ? await latestDirection(g.orgId) : null)) {
+    return json({ error: ARCHIVED_ERROR }, 400);
   }
 
   // 近期方向可以整篇改（客户和管理员都行）。第一次改之前的原文留在 body_first，方便对比。

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalState, blankZhLine, countChanged, replaceLine, reviewable, toBlocks, carryZh, cleanBody } from './review.ts';
+import { approvalState, blankZhLine, countChanged, replaceLine, reviewable, toBlocks, carryZh, cleanBody, wasRecorded } from './review.ts';
 
 const BODY = 'One.\nTwo.\n\nEnd.';
 const ZH = '一。\n二。\n\n完。';
@@ -92,4 +92,14 @@ test('cleanBody keeps one sentence per line and one blank line between sections'
 test('carryZh keeps the Chinese of untouched lines and blanks the rest', () => {
   assert.equal(carryZh('One.\nTwo.\n\nThree.', '一。\n二。\n\n三。', 'One.\nTwo changed.\nNew.\n\nThree.'), '一。\n\n\n\n三。');
   assert.equal(carryZh('One.', null, 'One.'), null);
+});
+
+test('a sent script counts as recorded once marked recorded or moved past recording', () => {
+  const row = { kind: 'video', status: 'ready', stage: 'draft', body: 'Hi.', review_base: 'Hi.' };
+  assert.equal(wasRecorded(row), false);
+  assert.equal(wasRecorded({ ...row, status: 'recorded' }), true);
+  assert.equal(wasRecorded({ ...row, stage: 'cut' }), true);
+  assert.equal(wasRecorded({ ...row, stage: 'published' }), true);
+  assert.equal(wasRecorded({ ...row, stage: 'published', status: 'archived' }), false);
+  assert.equal(wasRecorded({ ...row, stage: 'published', review_base: null }), false);
 });

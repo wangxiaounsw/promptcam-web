@@ -9,7 +9,7 @@ import { showToast } from '../ui';
 import ReviewAudio from './ReviewAudio';
 import ReviewItems from './ReviewItems';
 
-type Data = { company: string; me: { name: string; isAdmin: boolean }; scripts: ReviewScript[] };
+type Data = { company: string; me: { name: string; isAdmin: boolean }; scripts: ReviewScript[]; recorded?: ReviewScript[] };
 
 const STATE_TEXT = { pending: '待你确认', approved: '已确认', changed: '确认后改过' } as const;
 const STATE_TONE = {
@@ -80,7 +80,7 @@ const noteTime = (iso: string) =>
   });
 
 /** 意见：一篇一串，客户和 Shawn 都能写（和日历里的备注是同一份） */
-function Notes({ scriptId }: { scriptId: string }) {
+function Notes({ scriptId, readOnly = false }: { scriptId: string; readOnly?: boolean }) {
   const [notes, setNotes] = useState<PostNote[] | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -110,12 +110,13 @@ function Notes({ scriptId }: { scriptId: string }) {
     }
   };
 
+  if (readOnly && notes !== null && notes.length === 0) return null;
   return (
     <section className="flex flex-col gap-2.5 rounded-2xl bg-[var(--bg-raised)] p-5">
-      <label htmlFor={`note-${scriptId}`} className="text-[16px] font-bold">有什么意见？</label>
-      <p className="text-[14px] leading-[1.6] text-[var(--muted)]">
+      <label htmlFor={`note-${scriptId}`} className="text-[16px] font-bold">{readOnly ? '当时的意见' : '有什么意见？'}</label>
+      {!readOnly && <p className="text-[14px] leading-[1.6] text-[var(--muted)]">
         说说整体的感觉，比如太正式、太啰嗦、开头不够抓人，或者哪里想加、想删。Shawn 会按这个调整以后每一集的写法。可以不填。
-      </p>
+      </p>}
       {notes && notes.length > 0 && (
         <ul className="grid gap-2">
           {notes.map((n) =>
@@ -131,7 +132,7 @@ function Notes({ scriptId }: { scriptId: string }) {
           )}
         </ul>
       )}
-      <textarea
+      {!readOnly && <><textarea
         id={`note-${scriptId}`}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -141,12 +142,13 @@ function Notes({ scriptId }: { scriptId: string }) {
       />
       <button type="button" disabled={busy || !text.trim()} onClick={add} className="h-11 self-start rounded-xl border-[1.5px] border-[var(--accent)] bg-white px-5 text-[15px] font-bold text-[var(--accent)] disabled:opacity-40">
         {busy ? '发送中…' : '发给 Shawn'}
-      </button>
+      </button></>}
     </section>
   );
 }
 
-function Script({ script, onChange }: { script: ReviewScript; onChange: (s: ReviewScript) => void }) {
+/** readOnly：已经录了的稿子，只能看（没有修改全文、念一遍、确认和留意见） */
+function Script({ script, onChange, readOnly = false }: { script: ReviewScript; onChange: (s: ReviewScript) => void; readOnly?: boolean }) {
   const [busy, setBusy] = useState(false);
 
   const [editing, setEditing] = useState(false);
@@ -188,14 +190,16 @@ function Script({ script, onChange }: { script: ReviewScript; onChange: (s: Revi
         </span>
         <h1 lang="en" className="text-[24px] font-bold leading-[1.3] md:text-[26px]">{script.title}</h1>
         <p className="mt-1 text-[15px] leading-[1.7] text-[var(--muted)]">
-          先通读一遍，看整体感觉像不像你们会说的话。每句英文下面是中文意思。想换说法、加一句、删一句，点「修改全文」直接改。
+          {readOnly
+            ? '这一篇已经录了，这里是送审时的最后一版，只能看。'
+            : '先通读一遍，看整体感觉像不像你们会说的话。每句英文下面是中文意思。想换说法、加一句、删一句，点「修改全文」直接改。'}
         </p>
       </div>
 
       <section className="rounded-2xl bg-[var(--bg-raised)] px-5 pb-4 pt-4">
         <div className="flex items-center justify-between gap-3">
           <strong className="text-[16px]">口播稿</strong>
-          {!editing && (
+          {!editing && !readOnly && (
             <button type="button" onClick={() => setEditing(true)} className="h-11 shrink-0 rounded-xl border-[1.5px] border-[var(--accent)] bg-white px-4 text-[15px] font-bold text-[var(--accent)]">
               修改全文
             </button>
@@ -214,15 +218,15 @@ function Script({ script, onChange }: { script: ReviewScript; onChange: (s: Revi
         )}
       </section>
 
-      <section className="flex flex-col gap-2.5 rounded-2xl bg-[var(--bg-raised)] p-5">
+      {!readOnly && <section className="flex flex-col gap-2.5 rounded-2xl bg-[var(--bg-raised)] p-5">
         <strong className="text-[16px]">听一下念出来的感觉</strong>
         <p className="text-[14px] leading-[1.6] text-[var(--muted)]">用你的声音把现在这一版从头念一遍。改过句子以后再点一次，只有改过的那一段要重新念。</p>
         <ReviewAudio scriptId={script.id} blocks={script.blocks} />
-      </section>
+      </section>}
 
-      <Notes key={script.id} scriptId={script.id} />
+      <Notes key={script.id} scriptId={script.id} readOnly={readOnly} />
 
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl bg-[var(--bg-raised)] p-5">
+      {!readOnly && <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl bg-[var(--bg-raised)] p-5">
         <div className="flex min-w-0 flex-[999_1_300px] flex-col gap-1">
           <strong className="text-[16px]">
             {approved ? '这篇已确认' : script.state === 'changed' ? '确认之后这篇又改过，再确认一次？' : '这篇可以录了吗？'}
@@ -240,7 +244,7 @@ function Script({ script, onChange }: { script: ReviewScript; onChange: (s: Revi
             {busy ? '…' : '确认这篇'}
           </button>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -251,6 +255,9 @@ export default function ConfirmPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<'script' | 'direction' | 'topic' | 'article' | 'carousel'>('script');
   const [items, setItems] = useState<ReviewItem[]>([]);
+  const [showRecorded, setShowRecorded] = useState(false);
+  // 话题栏点「已写成第 N 集」：跳到文章栏并打开那一篇
+  const [jump, setJump] = useState<string | null>(null);
 
   // 登录、切公司都由 /admin 的外壳管：切了公司这一页会整个重挂载，所以进来取一次就行
   useEffect(() => {
@@ -267,7 +274,9 @@ export default function ConfirmPage() {
   const onChange = (next: ReviewScript) =>
     setData((d) => (d ? { ...d, scripts: d.scripts.map((s) => (s.id === next.id ? next : s)) } : d));
 
+  const recorded = data?.recorded ?? [];
   const current = data?.scripts.find((s) => s.id === selected) ?? null;
+  const pastOne = current ? null : recorded.find((s) => s.id === selected) ?? null;
   const recordDay = dayText(current?.recordBy ?? null);
   const waiting = data?.scripts.filter((s) => s.state !== 'approved').length ?? 0;
 
@@ -294,25 +303,36 @@ export default function ConfirmPage() {
             type="button"
             role="tab"
             aria-selected={tab === id}
-            onClick={() => setTab(id)}
+            onClick={() => { setTab(id); setJump(null); }}
             className={`h-11 rounded-xl border-[1.5px] px-4 text-[15px] ${tab === id ? 'border-[var(--accent)] bg-[var(--accent-tint)] font-bold text-[var(--accent)]' : 'border-[var(--line)] bg-[var(--bg-raised)] text-[var(--ink)]'}`}
           >
             {name}{n > 0 ? ` · ${n} 个等你看` : ''}
           </button>
         ))}
       </div>
-      {tab !== 'script' && data && <ReviewItems kind={tab} items={items} isAdmin={data.me.isAdmin} company={data.company} onItems={setItems} />}
+      {tab !== 'script' && data && (
+        <ReviewItems
+          key={`${tab}:${jump ?? ''}`}
+          kind={tab}
+          items={items}
+          isAdmin={data.me.isAdmin}
+          company={data.company}
+          onItems={setItems}
+          pick={tab === 'article' ? jump : null}
+          onOpenArticle={(id) => { setJump(id); setTab('article'); window.scrollTo({ top: 0 }); }}
+        />
+      )}
       <div className={`flex-wrap items-start gap-6 ${tab === 'script' ? 'flex' : 'hidden'}`}>
         {error && <p className="w-full rounded-2xl bg-[var(--bg-raised)] p-6 text-center text-[15px]">{error}</p>}
         {!data && !error && <div className="h-64 w-full animate-pulse rounded-2xl bg-[var(--row-line)]" />}
-        {data && data.scripts.length === 0 && (
+        {data && data.scripts.length === 0 && recorded.length === 0 && (
           <p className="w-full rounded-2xl bg-[var(--bg-raised)] p-6 text-center text-[15px] text-[var(--muted)]">
             {data.me.isAdmin
               ? `${data.company} 现在没有送审的口播稿。从制作台推送以后会在这里出现。`
               : '现在没有要看的口播稿。Shawn 送来以后会在这里出现。'}
           </p>
         )}
-        {data && data.scripts.length > 0 && (
+        {data && (data.scripts.length > 0 || recorded.length > 0) && (
           <>
             <nav aria-label="要看的几篇" className="flex w-full flex-col gap-3 md:w-auto md:max-w-[300px] md:flex-[1_1_240px]">
               <div className="flex flex-col gap-1.5 rounded-2xl bg-[var(--bg-raised)] p-4">
@@ -323,7 +343,7 @@ export default function ConfirmPage() {
                   </>
                 )}
                 <span className="text-[14px] text-[var(--muted)]">
-                  {waiting > 0 ? `还有 ${waiting} 篇等你确认` : '这几篇都确认了'}
+                  {data.scripts.length === 0 ? '现在没有要确认的稿子' : waiting > 0 ? `还有 ${waiting} 篇等你确认` : '这几篇都确认了'}
                 </span>
               </div>
               {data.scripts.map((s) => (
@@ -341,8 +361,34 @@ export default function ConfirmPage() {
                   </span>
                 </button>
               ))}
+              {recorded.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    aria-expanded={showRecorded}
+                    onClick={() => setShowRecorded((o) => !o)}
+                    className="h-11 rounded-xl border-[1.5px] border-dashed border-[var(--line)] px-4 text-left text-[14px] text-[var(--muted)]"
+                  >
+                    {showRecorded ? '收起' : '看看'}已录的 {recorded.length} 篇
+                  </button>
+                  {showRecorded && recorded.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setSelected(s.id)}
+                      aria-current={s.id === selected ? 'true' : undefined}
+                      className={`flex flex-col gap-1 rounded-2xl border-2 bg-[var(--bg)] px-4 py-3.5 text-left ${s.id === selected ? 'border-[var(--accent)]' : 'border-transparent'}`}
+                    >
+                      {s.episode !== null && <span className="text-[12px] text-[var(--muted)]">第 {s.episode} 集</span>}
+                      <strong lang="en" className="text-[15px] leading-[1.35] text-[var(--muted)]">{s.title}</strong>
+                      <span className="text-[13px] font-semibold text-[var(--muted)]">已录 · 只能看</span>
+                    </button>
+                  ))}
+                </>
+              )}
             </nav>
             {current && <Script key={current.id} script={current} onChange={onChange} />}
+            {pastOne && <Script key={pastOne.id} script={pastOne} onChange={() => undefined} readOnly />}
           </>
         )}
       </div>
