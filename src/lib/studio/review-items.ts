@@ -3,6 +3,8 @@
  * 每条客户可以选 同意 / 不同意 / 以后再说，可以留多条意见。纯函数和类型，前后端和测试共用。
  */
 
+import type { Claim } from './l-claims.ts';
+
 export const ITEM_KINDS = ['direction', 'topic', 'article', 'carousel'] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 export const KIND_NAME: Record<ItemKind, string> = { direction: '近期方向', topic: '话题', article: '文章', carousel: '图文' };
@@ -35,6 +37,8 @@ export type ReviewItem = {
   webOn: string | null;
   /** 文章的封面（公开网址）：wide 横版 1200×630 上网站，tall 竖版 1080×1350 发社媒；别的类型是 null */
   covers: { wide: string | null; tall: string | null } | null;
+  /** 文章里 [L] 开头、要 Tony 确认的句子（l-claims.ts），带他点过的结果；别的类型是空的 */
+  claims: Claim[];
   /** 归档的原因（「已写成第 07 集」「不做」「已发布」「已被新方向替代」）；null = 还在列表里。归档的客户只能看 */
   archived: string | null;
 };
@@ -71,11 +75,22 @@ export const FILTERS = ['waiting', 'agree', 'disagree', 'later', 'all'] as const
 export type Filter = (typeof FILTERS)[number];
 export const FILTER_NAME: Record<Filter, string> = { waiting: '等你看', agree: '同意', disagree: '不同意', later: '以后再说', all: '全部' };
 
-export const matchesFilter = (item: { decision: Decision | null }, f: Filter): boolean =>
-  f === 'all' ? true : f === 'waiting' ? item.decision === null : item.decision === f;
+type Stateful = { decision: Decision | null; claims?: { ok: boolean | null }[] };
+
+/** 文章里还有几句 [L] 没点「对」 */
+export const openCount = (item: { claims?: { ok: boolean | null }[] }): number => (item.claims ?? []).filter((c) => c.ok !== true).length;
+
+/** 同意了但还有句子没确认的，算「等你看」，不算「同意」 */
+export function matchesFilter(item: Stateful, f: Filter): boolean {
+  if (f === 'all') return true;
+  const pending = item.decision === 'agree' && openCount(item) > 0;
+  if (f === 'waiting') return item.decision === null || pending;
+  if (f === 'agree') return item.decision === 'agree' && !pending;
+  return item.decision === f;
+}
 
 /** 每个筛选下有几条（只算没归档的） */
-export function filterCounts(items: { decision: Decision | null; archived: string | null }[]): Record<Filter, number> {
+export function filterCounts(items: (Stateful & { archived: string | null })[]): Record<Filter, number> {
   const live = items.filter((i) => i.archived === null);
   return Object.fromEntries(FILTERS.map((f) => [f, live.filter((i) => matchesFilter(i, f)).length])) as Record<Filter, number>;
 }
@@ -129,9 +144,9 @@ export function parseTopics(raw: unknown): Result<{ title: string; body: string 
   return { value: out, error: null };
 }
 
-/** 还没表态、也没归档的有几条（「以后再说」算表过态） */
-export const waitingCount = (items: { decision: Decision | null; archived?: string | null }[]): number =>
-  items.filter((i) => i.decision === null && !i.archived).length;
+/** 还没表态、也没归档的有几条（「以后再说」算表过态；同意了但还有句子没确认的也算） */
+export const waitingCount = (items: (Stateful & { archived?: string | null })[]): number =>
+  items.filter((i) => !i.archived && matchesFilter(i, 'waiting')).length;
 
 /** 正文按空行切成段 */
 export const toParas = (text: string): string[] => text.replace(/\r\n/g, '\n').split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import {
-  DECISION_NAME, FILTERS, FILTER_NAME, categoriesOf, filterCounts, matchesFilter,
+  DECISION_NAME, FILTERS, FILTER_NAME, categoriesOf, filterCounts, matchesFilter, openCount,
   type Filter, type ReviewItem,
 } from '@/lib/studio/review-items';
 import { siteBadge, sitePreview } from '@/lib/studio/web-articles';
@@ -37,8 +37,14 @@ function Cover({ src }: { src: string | null }) {
 
 function ArticleCard({ a, onPick }: { a: ReviewItem; onPick: (id: string) => void }) {
   const p = sitePreview({ title: a.title, body: a.body, sources: a.sources, webOn: a.webOn, cover: a.covers?.wide ?? null });
-  const state = a.archived ? 'archived' : a.decision ?? 'waiting';
-  const said = a.archived ? `已归档 · ${a.archived}` : a.decision ? `客户选了「${DECISION_NAME[a.decision]}」` : '等你看';
+  const open = openCount(a);
+  // 同意了但还有句子没确认的，和「等你看」一样标黄：不然看着像已经能上网站了
+  const pending = a.decision === 'agree' && open > 0;
+  const state = a.archived ? 'archived' : pending ? 'waiting' : a.decision ?? 'waiting';
+  const said = a.archived ? `已归档 · ${a.archived}`
+    : pending ? `同意了 · 还有 ${open} 句要确认`
+      : a.decision ? `客户选了「${DECISION_NAME[a.decision]}」`
+        : open > 0 ? `等你看 · ${open} 句要确认` : '等你看';
   const site = siteBadge(a, Date.now());
   return (
     <li>

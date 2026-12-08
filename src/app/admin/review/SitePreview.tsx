@@ -1,11 +1,14 @@
 import { Fragment, type ReactNode } from 'react';
 import { toBlocks, type Inline } from '@/lib/studio/site-markdown';
 import { sitePreview } from '@/lib/studio/web-articles';
+import { MARK_RE, stripMarks, type Claim } from '@/lib/studio/l-claims';
+import { ClaimMark } from './ClaimsBox';
 
 /**
  * 审稿页里文章「网站上的样子」：照 Bizzy 网站的文章页排（bizzy-website 的 ArticleView + RemoteArticleBody），
  * 深色页头、横版封面、发布日期、正文、Sources。颜色和字号抄网站的；改网站的文章页时这里一起改。
  * 正文转换和公开接口给网站的是同一个函数，所以角标编号、去掉的署名都和网站一致。
+ * 要 Tony 确认的句子（[L]）用红底标出来（ClaimMark），网站上没有这个。
  */
 
 const C = { brand: '#fcd246', charcoal: '#3c3c3c', ink: '#18181b', muted: '#52525b', line: '#e4e4e7' };
@@ -14,7 +17,7 @@ function inline(parts: Inline[], ids: Set<number>): ReactNode {
   return parts.map((p, i) => {
     switch (p.t) {
       case 'text':
-        return <Fragment key={i}>{p.v}</Fragment>;
+        return <Fragment key={i}>{stripMarks(p.v)}</Fragment>;
       case 'strong':
         return <strong key={i} className="font-semibold" style={{ color: C.ink }}>{inline(p.children, ids)}</strong>;
       case 'em':
@@ -35,15 +38,35 @@ function inline(parts: Inline[], ids: Set<number>): ReactNode {
   });
 }
 
+/** 一段里有要确认的句子：记号前照常，记号后到这段结束包进 ClaimMark */
+function withClaims(parts: Inline[], ids: Set<number>, claims: Claim[]): ReactNode {
+  const at = parts.findIndex((p) => p.t === 'text' && MARK_RE.test(p.v));
+  if (at < 0) return inline(parts, ids);
+  const node = parts[at] as { t: 'text'; v: string };
+  const m = MARK_RE.exec(node.v)!;
+  const n = Number(m[1]);
+  return (
+    <>
+      {inline(parts.slice(0, at), ids)}
+      {node.v.slice(0, m.index)}
+      <ClaimMark n={n} claim={claims.find((c) => c.n === n)}>
+        {stripMarks(node.v.slice(m.index + m[0].length))}
+        {inline(parts.slice(at + 1), ids)}
+      </ClaimMark>
+    </>
+  );
+}
+
 const longDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Australia/Sydney' });
 const shortUrl = (url: string) => url.replace(/^https:\/\//, '').replace(/\/$/, '');
 
-type Props = { title: string; body: string; sources: unknown; webOn: string | null; covers: { wide: string | null; tall: string | null } | null };
+type Props = { title: string; body: string; sources: unknown; webOn: string | null; covers: { wide: string | null; tall: string | null } | null; claims?: Claim[] };
 
-export default function SitePreview({ title, body, sources, webOn, covers }: Props) {
+export default function SitePreview({ title, body, sources, webOn, covers, claims = [] }: Props) {
   const a = sitePreview({ title, body, sources, webOn, cover: covers?.wide ?? null });
   const ids = new Set(a.sources.map((s) => s.n));
+  const show = (parts: Inline[]) => withClaims(parts, ids, claims);
   const text = 'text-lg leading-relaxed';
   const muted = { color: C.muted };
   const at = a.publishedAt && Number.isFinite(Date.parse(a.publishedAt)) ? a.publishedAt : null;
@@ -70,17 +93,17 @@ export default function SitePreview({ title, body, sources, webOn, covers }: Pro
           {toBlocks(a.body).map((b, i) => {
             switch (b.type) {
               case 'h2':
-                return <h3 key={i} className="pt-5 text-2xl font-semibold" style={{ color: C.ink }}>{inline(b.inline, ids)}</h3>;
+                return <h3 key={i} className="pt-5 text-2xl font-semibold" style={{ color: C.ink }}>{show(b.inline)}</h3>;
               case 'h3':
-                return <h4 key={i} className="pt-2 text-xl font-semibold" style={{ color: C.ink }}>{inline(b.inline, ids)}</h4>;
+                return <h4 key={i} className="pt-2 text-xl font-semibold" style={{ color: C.ink }}>{show(b.inline)}</h4>;
               case 'p':
-                return <p key={i} className={text} style={muted}>{inline(b.inline, ids)}</p>;
+                return <p key={i} className={text} style={muted}>{show(b.inline)}</p>;
               case 'ul':
               case 'ol': {
                 const List = b.type;
                 return (
                   <List key={i} className={`${text} space-y-2 pl-5 ${b.type === 'ul' ? 'list-disc' : 'list-decimal'} marker:text-[#fcd246]`} style={muted}>
-                    {b.items.map((item, j) => <li key={j}>{inline(item, ids)}</li>)}
+                    {b.items.map((item, j) => <li key={j}>{show(item)}</li>)}
                   </List>
                 );
               }
@@ -89,11 +112,11 @@ export default function SitePreview({ title, body, sources, webOn, covers }: Pro
                   <div key={i} className="overflow-x-auto">
                     <table className="w-full border-collapse text-left text-base" style={muted}>
                       <thead>
-                        <tr>{b.head.map((c, j) => <th key={j} className="border-b-2 px-3 py-2 font-semibold" style={{ borderColor: C.line, color: C.ink }}>{inline(c, ids)}</th>)}</tr>
+                        <tr>{b.head.map((c, j) => <th key={j} className="border-b-2 px-3 py-2 font-semibold" style={{ borderColor: C.line, color: C.ink }}>{show(c)}</th>)}</tr>
                       </thead>
                       <tbody>
                         {b.rows.map((r, j) => (
-                          <tr key={j}>{r.map((c, k) => <td key={k} className="border-b px-3 py-2 align-top" style={{ borderColor: C.line }}>{inline(c, ids)}</td>)}</tr>
+                          <tr key={j}>{r.map((c, k) => <td key={k} className="border-b px-3 py-2 align-top" style={{ borderColor: C.line }}>{show(c)}</td>)}</tr>
                         ))}
                       </tbody>
                     </table>

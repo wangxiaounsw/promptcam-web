@@ -8,6 +8,7 @@ import { cleanItemBody,
 } from '@/lib/studio/review-items';
 import { json, peopleById, requireStudioUser, type StudioUser } from '@/lib/studio/server';
 import { coverOf } from '@/lib/studio/web-articles';
+import { claimsOf, cleanChecks, type Checks } from '@/lib/studio/l-claims';
 
 export const runtime = 'nodejs';
 
@@ -16,6 +17,7 @@ export const runtime = 'nodejs';
  *   GET                                         → 正在看的这家公司的全部条目，带各自的意见
  *   POST { action: 'decide', id, decision }     → 同意 / 不同意 / 以后再说；decision 传 null 是撤回
  *   POST { action: 'note', id, body }           → 加一条意见（可以加很多条）
+ *   POST { action: 'check', id, key, ok, note } → 文章里一句 [L]：ok true「对」、false「不对」（note 写哪里不对，也记成一条意见）、null 撤回
  *   POST { action: 'add', topics }              → 管理员加话题，一行一个（标题｜说明）
  *   POST { action: 'remove', id }               → 管理员删一条
  *   POST { action: 'restore', id }              → 管理员把归档的一条拿回来（清掉 done_ref / archived_at；不做的话题撤回表态）
@@ -25,13 +27,13 @@ export const runtime = 'nodejs';
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ITEM = 'id, kind, title, body, body_zh, sources, images, decision, decided_at, decided_by, position, created_at, category, done_ref, archived_at, ref, web_published_at, web_cover, web_cover_tall';
+const ITEM = 'id, kind, title, body, body_zh, sources, images, decision, decided_at, decided_by, position, created_at, category, done_ref, archived_at, ref, web_published_at, web_cover, web_cover_tall, l_checks';
 
 type Row = {
   id: string; kind: ItemKind; title: string; body: string; body_zh: string | null; sources: unknown; images: unknown; decision: Decision | null;
   decided_at: string | null; decided_by: string | null; position: number; created_at: string;
   category: string | null; done_ref: string | null; archived_at: string | null; ref: string | null;
-  web_published_at: string | null; web_cover: string | null; web_cover_tall: string | null;
+  web_published_at: string | null; web_cover: string | null; web_cover_tall: string | null; l_checks: unknown;
 };
 
 const reasonOf = (r: Row, latestDirectionId: string | null) =>
@@ -65,7 +67,9 @@ async function load(orgId: string, userId: string): Promise<ReviewItem[] | null>
     ? await db.from('review_item_notes').select('id, item_id, author_id, body, created_at').in('item_id', ids).order('created_at')
     : { data: [] };
   const notes = (noteData as NoteRow[] | null) ?? [];
-  const people = await peopleById([...rows.map((r) => r.decided_by), ...notes.map((n) => n.author_id)]);
+  const checks = new Map(rows.map((r) => [r.id, r.kind === 'article' ? claimsOf(r.body, cleanChecks(r.l_checks)) : []]));
+  const checkers = [...checks.values()].flat().map((c) => c.by);
+  const people = await peopleById([...rows.map((r) => r.decided_by), ...notes.map((n) => n.author_id), ...checkers]);
   const name = (id: string | null) => (id ? people.get(id)?.name ?? '' : '');
   // 出处的截图：一次签完。签不出来就当没有截图，不挡文章
   const srcs = new Map(rows.map((r) => [r.id, cleanSources(r.sources)]));
@@ -81,6 +85,7 @@ async function load(orgId: string, userId: string): Promise<ReviewItem[] | null>
     images: (pics.get(r.id) ?? []).map((p) => shotUrl(p)).filter((x): x is string => Boolean(x)),
     decision: r.decision, decidedAt: r.decided_at, decidedBy: name(r.decided_by) || null,
     notes: notes.filter((n) => n.item_id === r.id).map((n) => ({ id: n.id, body: n.body, createdAt: n.created_at, author: name(n.author_id) || 'Shawn', mine: n.author_id === userId })),
+    claims: (checks.get(r.id) ?? []).map((c) => ({ ...c, by: name(c.by) || null })),
     category: r.category, doneRef: r.done_ref, ref: r.ref, webOn: r.kind === 'article' ? r.web_published_at : null,
     covers: r.kind === 'article' ? { wide: coverOf(r.web_cover), tall: coverOf(r.web_cover_tall) } : null, archived: reasonOf(r, latestDir),
   }));
@@ -185,6 +190,38 @@ export async function POST(request: NextRequest) {
       .eq('org_id', g.orgId);
     if (error) return json({ error: '没保存上，稍后再试' }, 502);
     await tell(g, item, d.value ? `选了「${DECISION_NAME[d.value]}」` : '撤回了之前的选择', null);
+    return respond(g);
+  }
+
+  if (body.action === 'check') {
+    if (item.kind !== 'article') return json({ error: '只有文章有要确认的句子' }, 400);
+    const ok = body.ok === true ? true : body.ok === false ? false : body.ok === null ? null : undefined;
+    if (ok === undefined) return json({ error: 'Bad request.' }, 400);
+    const kept = cleanChecks(item.l_checks);
+    const claims = claimsOf(item.body, kept);
+    const claim = claims.find((c) => c.key === body.key);
+    if (!claim) return json({ error: '这句已经改过了，刷新一下再看' }, 409);
+    let note: string | null = null;
+    if (ok === false && String(body.note ?? '').trim()) {
+      const n = cleanNote(body.note);
+      if (n.error !== null) return json({ error: n.error }, 400);
+      note = n.value;
+    }
+    const now = new Date().toISOString();
+    // 只留正文里现在还有的句子：改过的旧句子的记录没用了
+    const next: Checks = Object.fromEntries(
+      claims.filter((c) => c.key !== claim.key && kept[c.key]).map((c) => [c.key, kept[c.key]]),
+    );
+    if (ok !== null) next[claim.key] = { ok, note, by: g.user.id, at: now };
+    const { error } = await db.from('review_items').update({ l_checks: next, updated_at: now }).eq('id', id).eq('org_id', g.orgId);
+    if (error) return json({ error: '没保存上，稍后再试' }, 502);
+    if (ok === false) {
+      const said = `第 ${claim.n} 句标出来的不对：「${claim.text}」${note ? `\n${note}` : ''}`;
+      await db.from('review_item_notes').insert({ item_id: id, author_id: g.user.id, body: said.slice(0, 4000) });
+      await tell(g, item, `说第 ${claim.n} 句不对`, said);
+    } else if (ok === true && claims.every((c) => c.key === claim.key || next[c.key]?.ok === true)) {
+      await tell(g, item, `确认完了标出来的 ${claims.length} 句`, null);
+    }
     return respond(g);
   }
 

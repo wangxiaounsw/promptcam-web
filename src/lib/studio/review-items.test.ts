@@ -75,6 +75,18 @@ test('filter counts cover live items only, and the default skips an empty waitin
   assert.ok(!matchesFilter({ decision: 'later' }, 'waiting'));
 });
 
+test('agreed but with sentences Tony has not confirmed counts as waiting, not agreed', () => {
+  const open = { decision: 'agree' as const, claims: [{ ok: true }, { ok: null }] };
+  const done = { decision: 'agree' as const, claims: [{ ok: true }] };
+  assert.ok(matchesFilter(open, 'waiting'));
+  assert.ok(!matchesFilter(open, 'agree'));
+  assert.ok(matchesFilter(done, 'agree'));
+  assert.ok(!matchesFilter(done, 'waiting'));
+  assert.ok(matchesFilter({ decision: 'agree', claims: [{ ok: false }] }, 'waiting'));
+  assert.ok(matchesFilter({ decision: 'later', claims: [{ ok: null }] }, 'later'));
+  assert.equal(waitingCount([{ ...open, archived: null }, { ...done, archived: null }]), 1);
+});
+
 test('categories are listed once each, in order, skipping empty ones', () => {
   assert.deepEqual(categoriesOf([{ category: '车贷' }, { category: null }, { category: '生意贷款' }, { category: '车贷' }]), ['车贷', '生意贷款']);
 });

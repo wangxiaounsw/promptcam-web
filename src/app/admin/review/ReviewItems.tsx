@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import {
-  DECISIONS, DECISION_NAME, KIND_NAME, defaultFilter, filterCounts, matchesFilter,
+  DECISIONS, DECISION_NAME, KIND_NAME, defaultFilter, filterCounts, matchesFilter, openCount,
   type Decision, type Filter, type ItemKind, type ReviewItem,
 } from '@/lib/studio/review-items';
 import { errorText, send, studioFetch } from '../api';
@@ -13,6 +13,7 @@ import { siteNote } from '@/lib/studio/web-articles';
 import Covers from './Covers';
 import SitePreview from './SitePreview';
 import ArticleIndex from './ArticleIndex';
+import ClaimsBox from './ClaimsBox';
 
 /**
  * 审稿页的「话题」和「文章」两栏：一条一张卡，客户选 同意 / 不同意 / 以后再说，下面可以留很多条意见。
@@ -77,6 +78,7 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
           ))}
         </div>
       )}
+      {item.kind === 'article' && reader && <ClaimsBox claims={item.claims} itemId={item.id} act={act} readOnly={readOnly} />}
       {item.covers && !asSite && <Covers title={item.title} covers={item.covers} />}
       {item.kind === 'direction' && draft === null && !readOnly && (
         <button type="button" onClick={() => setDraft(item.body)} className="h-11 self-start rounded-xl border-[1.5px] border-[var(--accent)] bg-white px-5 text-[15px] font-bold text-[var(--accent)]">
@@ -119,13 +121,18 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
           </div>
         </div>
       ) : asSite ? (
-        <SitePreview title={item.title} body={item.body} sources={item.sources} webOn={item.webOn} covers={item.covers} />
+        <SitePreview title={item.title} body={item.body} sources={item.sources} webOn={item.webOn} covers={item.covers} claims={item.claims} />
       ) : reader ? (
-        <ArticleBody body={item.body} zh={item.bodyZh} sources={item.sources} />
+        <ArticleBody body={item.body} zh={item.bodyZh} sources={item.sources} claims={item.claims} />
       ) : (
         item.body && <p className="whitespace-pre-wrap text-[15px] leading-[1.7] text-[var(--muted)]">{item.body}</p>
       )}
 
+      {!readOnly && item.kind === 'article' && openCount(item) > 0 && (
+        <a href="#claims" className={`rounded-xl bg-[#fff7f7] px-4 py-2.5 text-[14px] leading-[1.6] text-[#b91c1c] ${reader ? 'mt-4' : ''}`}>
+          开头还有 {openCount(item)} 句标红的没确认。每句点了「对」、文章也选了「同意」，这篇才会上网站。点这里回到开头。
+        </a>
+      )}
       <div className={`flex flex-wrap items-center gap-2 border-t border-[var(--row-line)] ${reader ? 'mt-4 pt-5' : 'pt-3'}`}>
         {readOnly ? (
           <span className="text-[14px] text-[var(--muted)]">

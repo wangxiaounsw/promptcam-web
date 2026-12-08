@@ -1,10 +1,12 @@
 /**
  * 审稿页里的文章怎么放到客户网站上（先是 Bizzy 的 /resources）：
- * 能不能发（Tony 同意、没有 [L]、排的上线时间到了）、网址怎么起、正文里的 (F3) 怎么换成角标、封面。
+ * 能不能发（Tony 同意、[L] 的句子 Tony 都确认了、排的上线时间到了）、网址怎么起、正文里的 (F3) 怎么换成角标、封面。
  * web_published_at = 排的上线时间，可以是将来：Shawn 先在「话题管理」排日历，Tony 同意了、日子到了才出现在网站上。
  * 公开接口 /api/public/articles/[org] 用它；规则和「话题管理」页面、制作台 push_review.py 的 web 命令一致。
  * 设计：docs/superpowers/specs/2026-12-08-bizzy-blog-design.md
  */
+
+import { markClaims, openClaims, stripMarks } from './l-claims.ts';
 
 export type WebSource = { n: number; url: string };
 export type WebArticle = {
@@ -48,40 +50,51 @@ export function slugify(title: string): string {
   return cut.slice(0, cut.lastIndexOf('-')).replace(/-+$/, '');
 }
 
-/** 不能发的原因；null = 可以发 */
-export function publishBlocker(a: { decision: string | null; body: string }): string | null {
-  if (a.decision !== 'agree') return '要 Tony 同意才能发';
-  if (a.body.includes('[L]')) return '还有 [L] 要 Bizzy 确认';
-  return null;
+/** 还有几句 [L] 没确认：审稿页的条目带着 claims（接口算好的），数据库的行带着 l_checks */
+type LState = { body: string; l_checks?: unknown; claims?: { ok: boolean | null }[] };
+const openOf = (a: LState): number => (a.claims ? a.claims.filter((c) => c.ok !== true).length : openClaims(a.body, a.l_checks));
+
+const blockerOf = (decision: string | null, open: number): string | null =>
+  decision !== 'agree' ? '要 Tony 同意才能发' : open > 0 ? `还有 ${open} 句要 Tony 确认` : null;
+
+/** 不能发的原因；null = 可以发（Tony 同意了，[L] 的句子他都点了「对」） */
+export function publishBlocker(a: { decision: string | null } & LState): string | null {
+  return blockerOf(a.decision, openOf(a));
 }
 
+const isLive = (blocked: string | null, at: string | null, now: number): boolean => {
+  if (blocked !== null || !at) return false;
+  const t = Date.parse(at);
+  return Number.isFinite(t) && t <= now;
+};
+
 /** 这一篇此刻该不该出现在网站上：能发，而且排的上线时间已经到了 */
-export function liveOnSite(a: { decision: string | null; body: string; web_published_at: string | null }, now: number): boolean {
-  if (publishBlocker(a) !== null || !a.web_published_at) return false;
-  const at = Date.parse(a.web_published_at);
-  return Number.isFinite(at) && at <= now;
+export function liveOnSite(a: { decision: string | null; web_published_at: string | null } & LState, now: number): boolean {
+  return isLive(publishBlocker(a), a.web_published_at, now);
 }
 
 /** 悉尼时间的「12月15日 周二」 */
 export const siteDay = (iso: string): string =>
   new Date(iso).toLocaleDateString('zh-CN', { timeZone: 'Australia/Sydney', month: 'long', day: 'numeric', weekday: 'short' });
 
+type NoteInput = { decision: string | null; webOn: string | null } & LState;
+
 /** 审稿页上给 Tony 看的一句：这篇排在哪天上网站、现在在不在网站上；没排是 null */
-export function siteNote(a: { decision: string | null; body: string; webOn: string | null }, now: number): string | null {
+export function siteNote(a: NoteInput, now: number): string | null {
   if (!a.webOn || !Number.isFinite(Date.parse(a.webOn))) return null;
   const day = siteDay(a.webOn);
-  const row = { decision: a.decision, body: a.body, web_published_at: a.webOn };
-  if (liveOnSite(row, now)) return `已在 bizzyfinance.com.au 上（${day}起）。改成别的选择，几分钟内会从网站撤下。`;
-  const need = [a.decision !== 'agree' ? '选「同意」' : '', a.body.includes('[L]') ? '[L] 确认' : ''].filter(Boolean).join('、');
+  const open = openOf(a);
+  if (isLive(blockerOf(a.decision, open), a.webOn, now)) return `已在 bizzyfinance.com.au 上（${day}起）。改成别的选择，几分钟内会从网站撤下。`;
+  const need = [a.decision !== 'agree' ? '选「同意」' : '', open > 0 ? `确认标出来的 ${open} 句` : ''].filter(Boolean).join('、');
   if (Date.parse(a.webOn) > now) return `排在 ${day} 上 bizzyfinance.com.au。${need ? `要先${need}，` : ''}到日子自动上网站。`;
   return `原定 ${day} 上网站，等${need}后马上上。`;
 }
 
 /** 文章列表卡片上的一小行网站状态：已上线 / 排在哪天 / 过了日子还在等；没排是 null */
-export function siteBadge(a: { decision: string | null; body: string; webOn: string | null }, now: number): { text: string; live: boolean } | null {
+export function siteBadge(a: NoteInput, now: number): { text: string; live: boolean } | null {
   if (!a.webOn || !Number.isFinite(Date.parse(a.webOn))) return null;
   const day = new Date(a.webOn).toLocaleDateString('zh-CN', { timeZone: 'Australia/Sydney', month: 'numeric', day: 'numeric' });
-  if (liveOnSite({ decision: a.decision, body: a.body, web_published_at: a.webOn }, now)) return { text: `已在网站上 · ${day}起`, live: true };
+  if (isLive(publishBlocker(a), a.webOn, now)) return { text: `已在网站上 · ${day}起`, live: true };
   return { text: Date.parse(a.webOn) > now ? `排在 ${day} 上网站` : `原定 ${day} 上网站，还在等`, live: false };
 }
 
@@ -150,18 +163,18 @@ export function toWebArticle(row: WebRow): WebArticle {
   };
 }
 
-/** 稿子里的 [L] 记号（审稿页不显示，网站也不会带着它上线） */
+/** 稿子里的 [L] 记号（网站不会带着它上线） */
 export const hideL = (text: string) => text.replace(/[ \t]*(\*\*)?[[［]L[\]］](\*\*)?/g, '');
 
 /**
  * 审稿页「网站上的样子」：和公开接口给 Bizzy 网站的是同一份转换（角标编号、去署名、摘要），
- * 只是 [L] 记号先去掉，还没排日子的 publishedAt 是 null。
+ * 还没排日子的 publishedAt 是 null。[L] 换成带编号的记号（l-claims.ts 的 markClaims），页面上把要 Tony 确认的句子标出来；摘要里不标。
  */
 export function sitePreview(a: { title: string; body: string; sources: unknown; webOn: string | null; cover: string | null }):
   Omit<WebArticle, 'publishedAt' | 'slug' | 'category' | 'updatedAt'> & { publishedAt: string | null } {
   const w = toWebArticle({
-    web_slug: '', title: a.title, body: hideL(a.body), sources: a.sources, category: null,
+    web_slug: '', title: a.title, body: markClaims(a.body), sources: a.sources, category: null,
     web_published_at: a.webOn ?? '', updated_at: '', web_cover: a.cover,
   });
-  return { title: w.title, description: w.description, cover: w.cover, body: w.body, sources: w.sources, publishedAt: a.webOn };
+  return { title: w.title, description: stripMarks(w.description), cover: w.cover, body: w.body, sources: w.sources, publishedAt: a.webOn };
 }

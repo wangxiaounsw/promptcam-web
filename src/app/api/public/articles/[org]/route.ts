@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 /**
  * 公开、不用登录：这家公司发布到网站上的文章（Bizzy 网站每分钟读一次，放在 /resources）。
  *   GET /api/public/articles/<org id> → { articles: WebArticle[] }，发布时间新到旧
- * 只给 Tony 同意过、正文没有 [L]、排的上线时间（web_published_at）已经到了的；其它一概不出。
+ * 只给 Tony 同意过、[L] 的句子 Tony 都点了「对」、排的上线时间（web_published_at）已经到了的；其它一概不出。
  * 排在将来的不用定时任务：网站每分钟来读一次，日子一到这里就会给出去。
  * 发布、撤下在「话题管理」或 制作台 push_review.py web/unweb 里做。
  * 设计：docs/superpowers/specs/2026-12-08-bizzy-blog-design.md
@@ -23,7 +23,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ org
 
   const { data, error } = await admin()
     .from('review_items')
-    .select('web_slug, title, body, sources, category, web_published_at, updated_at, web_cover, decision')
+    .select('web_slug, title, body, sources, category, web_published_at, updated_at, web_cover, decision, l_checks')
     .eq('org_id', org)
     .eq('kind', 'article')
     .eq('decision', 'agree')
@@ -35,7 +35,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ org
     return Response.json({ error: 'unavailable' }, { status: 502 });
   }
 
-  const rows = (data ?? []) as (WebRow & { decision: string | null })[];
+  const rows = (data ?? []) as (WebRow & { decision: string | null; l_checks: unknown })[];
   const bad = rows.filter((r) => !SLUG_RE.test(r.web_slug));
   if (bad.length) console.warn('public articles: skipped, address the site would not accept', bad.map((r) => r.web_slug));
   const now = Date.now();

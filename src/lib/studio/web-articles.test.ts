@@ -25,8 +25,15 @@ test('slug: at most 80 characters, cut at a hyphen', () => {
 test('only articles Tony agreed to and with no [L] can be published', () => {
   assert.equal(publishBlocker({ decision: null, body: 'ok' }), '要 Tony 同意才能发');
   assert.equal(publishBlocker({ decision: 'later', body: 'ok' }), '要 Tony 同意才能发');
-  assert.equal(publishBlocker({ decision: 'agree', body: 'needs [L] check' }), '还有 [L] 要 Bizzy 确认');
+  assert.equal(publishBlocker({ decision: 'agree', body: 'needs [L] check' }), '还有 1 句要 Tony 确认');
   assert.equal(publishBlocker({ decision: 'agree', body: 'fine' }), null);
+  // Tony 点了「对」的不再挡；点「不对」的照样挡
+  const ok = { 'check': { ok: true, note: null, by: 'u', at: 't' } };
+  assert.equal(publishBlocker({ decision: 'agree', body: 'needs [L] check', l_checks: ok }), null);
+  assert.equal(publishBlocker({ decision: 'agree', body: 'needs [L] check', l_checks: { check: { ok: false } } }), '还有 1 句要 Tony 确认');
+  assert.equal(publishBlocker({ decision: 'agree', body: 'a [L] b [L] c', l_checks: { b: { ok: true } } }), '还有 1 句要 Tony 确认');
+  // 审稿页的条目带的是 claims（接口算好的）
+  assert.equal(publishBlocker({ decision: 'agree', body: 'x [L] y', claims: [{ ok: true }] }), null);
 });
 
 test('(F#) marks become footnotes numbered by first use; sources without a web address drop out', () => {
@@ -77,7 +84,8 @@ test('排在将来的不出现，日子到了、Tony 同意、没有 [L] 才出�
   assert.equal(liveOnSite(a, now), true);
   assert.equal(liveOnSite({ ...a, web_published_at: '2026-12-15T20:00:00Z' }, now), false);
   assert.equal(liveOnSite({ ...a, decision: null }, now), false);
-  assert.equal(liveOnSite({ ...a, body: 'x [L]' }, now), false);
+  assert.equal(liveOnSite({ ...a, body: 'x [L] y' }, now), false);
+  assert.equal(liveOnSite({ ...a, body: 'x [L] y', l_checks: { y: { ok: true } } }, now), true);
   assert.equal(liveOnSite({ ...a, web_published_at: null }, now), false);
   assert.equal(liveOnSite({ ...a, web_published_at: 'not a date' }, now), false);
 });
@@ -96,7 +104,8 @@ test('审稿页那句：没排、排在将来、已上网站、过了日子还�
   assert.equal(siteNote({ ...a, webOn: null }, now), null);
   assert.match(siteNote(a, now)!, /^已在 bizzyfinance\.com\.au 上（12月9日/);
   assert.match(siteNote({ ...a, decision: null, webOn: '2026-12-14T20:00:00Z' }, now)!, /^排在 12月15日.*要先选「同意」，到日子自动上网站/);
-  assert.match(siteNote({ ...a, body: 'x [L]' }, now)!, /^原定 12月9日.*等\[L\] 确认后马上上/);
+  assert.match(siteNote({ ...a, body: 'x [L] y' }, now)!, /^原定 12月9日.*等确认标出来的 1 句后马上上/);
+  assert.match(siteNote({ ...a, body: 'x [L] y', claims: [{ ok: true }] }, now)!, /^已在 bizzyfinance/);
 });
 
 test('审稿页的封面网址也过同一道检查（横版、竖版都是）', () => {
@@ -106,13 +115,14 @@ test('审稿页的封面网址也过同一道检查（横版、竖版都是）',
   assert.equal(coverOf(null), null);
 });
 
-test('审稿页的网站预览：去掉 [L]，角标和网站一样编号', () => {
+test('审稿页的网站预览：[L] 换成编号记号（摘要里不带），角标和网站一样编号', () => {
   const p = sitePreview({
     title: 'T', body: 'Lenders check this **[L]** first (F2).\n\nMore (F2, F5).\n\n*Bizzy Finance*',
     sources: [{ id: 'F2', url: 'https://ato.gov.au/a' }, { id: 'F5', url: 'https://asic.gov.au/b' }],
     webOn: null, cover: null,
   });
-  assert.equal(p.body, 'Lenders check this first[^1].\n\nMore[^1][^2].');
+  assert.equal(p.body, 'Lenders check this \uE0001\uE001first[^1].\n\nMore[^1][^2].');
+  assert.equal(p.description, 'Lenders check this first.');
   assert.deepEqual(p.sources.map((s) => s.n), [1, 2]);
   assert.equal(p.publishedAt, null);
   assert.equal(hideL('a [L] b ［L］'), 'a b');
