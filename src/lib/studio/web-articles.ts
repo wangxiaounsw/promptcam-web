@@ -155,7 +155,8 @@ function describe(body: string): string {
 }
 
 export function toWebArticle(row: WebRow): WebArticle {
-  const raw = dropSignature(row.body.replace(/\r\n/g, '\n'));
+  // [L] 是写稿和审稿用的记号（Tony 确认过才发得出来），网站上不出现
+  const raw = dropSignature(hideL(row.body.replace(/\r\n/g, '\n')));
   const { body, sources } = footnotes(raw, webAddresses(row.sources));
   return {
     slug: row.web_slug, title: row.title, description: describe(raw), category: row.category,

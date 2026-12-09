@@ -90,6 +90,13 @@ test('排在将来的不出现，日子到了、Tony 同意、没有 [L] 才出�
   assert.equal(liveOnSite({ ...a, web_published_at: 'not a date' }, now), false);
 });
 
+test('发给网站的正文和摘要不带 [L] 记号（Tony 确认过的文章才发得出去，记号本身不上网站）', () => {
+  const a = toWebArticle(row('**[L]** Lenders differ (F2).\n\n- **Amount.** [L] Often limited.\n\nFact (F2). **[L]** Then this.', [src('F2', 'https://ato.gov.au/a')]));
+  assert.equal(a.body, 'Lenders differ[^1].\n\n- **Amount.** Often limited.\n\nFact[^1]. Then this.');
+  assert.equal(a.description, 'Lenders differ.');
+  assert.ok(!/[[［]L[\]］]/.test(JSON.stringify(a)));
+});
+
 test('封面只认 https 的图片网址', () => {
   const ok = 'https://x.supabase.co/storage/v1/object/public/article-images/bizzy/ep07.jpg';
   assert.equal(toWebArticle({ ...row('b'), web_cover: ok }).cover, ok);
