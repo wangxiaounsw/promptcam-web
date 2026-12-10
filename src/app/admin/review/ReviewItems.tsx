@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import {
-  DECISIONS, DECISION_NAME, KIND_NAME, defaultFilter, filterCounts, matchesFilter, openCount,
-  type Decision, type Filter, type ItemKind, type ReviewItem,
+  DECISIONS, DECISION_NAME, FILTERS, FILTER_NAME, KIND_NAME, SORTS, SORT_NAME, categoriesOf, defaultFilter, filterCounts, matchesFilter, openCount, sortTopics,
+  type Decision, type Filter, type ItemKind, type ReviewItem, type Sort,
 } from '@/lib/studio/review-items';
 import { errorText, send, studioFetch } from '../api';
 import { showToast } from '../ui';
@@ -30,6 +30,23 @@ const TONE: Record<Decision, string> = {
 const when = (iso: string) =>
   new Date(iso).toLocaleString('zh-CN', { timeZone: 'Australia/Melbourne', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 
+/** 五颗星：点第几颗就是几星，再点同一颗是清掉 */
+function Stars({ value, disabled, label, onPick }: { value: number | null; disabled: boolean; label: string; onPick: (n: number) => void }) {
+  return (
+    <span role="group" aria-label={`「${label}」有多感兴趣`} className="flex items-center">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button key={n} type="button" disabled={disabled} aria-pressed={(value ?? 0) >= n} aria-label={`${n} 星`}
+          title={value === n ? '再点一次清掉' : `${n} 星`}
+          onClick={() => onPick(value === n ? 0 : n)}
+          className={`grid h-9 w-9 place-items-center text-[22px] leading-none disabled:opacity-60 ${(value ?? 0) >= n ? 'text-[#e0a100]' : 'text-[#c9d0cc] hover:text-[#e0a100]'}`}>
+          ★
+        </button>
+      ))}
+      <span className="ml-1 text-[13px] text-[var(--muted)]">{value ? `${value} 星` : '没打星'}</span>
+    </span>
+  );
+}
+
 function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boolean; act: (body: object, done?: string) => Promise<boolean>; reader?: boolean }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,7 +65,9 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
   return (
     <article className={`flex flex-col gap-3 rounded-2xl bg-[var(--bg-raised)] ${reader ? 'p-6 md:p-8' : 'p-5'}`}>
       <div className="flex items-start justify-between gap-3">
-        <h2 lang={item.kind === 'direction' ? undefined : 'en'} className={asSite ? 'sr-only' : reader ? 'text-[26px] font-bold leading-[1.3] md:text-[30px]' : 'text-[19px] font-bold leading-[1.35]'}>{item.title}</h2>
+        <h2 lang={item.kind === 'direction' || item.kind === 'topic' ? undefined : 'en'} className={asSite ? 'sr-only' : reader ? 'text-[26px] font-bold leading-[1.3] md:text-[30px]' : 'text-[19px] font-bold leading-[1.35]'}>
+          {item.kind === 'topic' && <span className="mr-2 text-[var(--muted)]">{item.no}.</span>}{item.title}
+        </h2>
         {isAdmin && (
           <button type="button" disabled={busy} onClick={() => (sure ? run({ action: 'remove', id: item.id }, '删掉了') : setSure(true))} className="shrink-0 text-[13px] text-[var(--muted)] hover:text-[var(--record)]">
             {sure ? '再点一次确认删除' : '删除'}
@@ -63,6 +82,13 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
               拿回来
             </button>
           )}
+        </div>
+      )}
+      {item.kind === 'topic' && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Stars value={item.stars} disabled={busy || readOnly} label={item.title} onPick={(n) => run({ action: 'stars', id: item.id, stars: n }, n ? `打了 ${n} 颗星` : '星清掉了')} />
+          {item.category && <span className="rounded-lg bg-[var(--bg)] px-2.5 py-1 text-[13px] text-[var(--muted)]">{item.category}</span>}
+          {item.decision && <span className={`rounded-lg px-2.5 py-1 text-[13px] font-bold ${TONE[item.decision]}`}>{DECISION_NAME[item.decision]}</span>}
         </div>
       )}
       {item.kind === 'article' && siteNote(item, Date.now()) && (
@@ -145,7 +171,12 @@ function Card({ item, isAdmin, act, reader }: { item: ReviewItem; isAdmin: boole
             type="button"
             disabled={busy}
             aria-pressed={item.decision === d}
-            onClick={() => run({ action: 'decide', id: item.id, decision: item.decision === d ? null : d }, item.decision === d ? '撤回了' : `选了「${DECISION_NAME[d]}」，Shawn 会看到`)}
+            onClick={async () => {
+              // 意见框里有没发出去的字：先把意见发了，再表态，免得字丢了
+              const text = note.trim();
+              if (text) { if (!(await run({ action: 'note', id: item.id, body: text }))) return; setNote(''); }
+              await run({ action: 'decide', id: item.id, decision: item.decision === d ? null : d }, (text ? '意见发了，' : '') + (item.decision === d ? '撤回了' : `选了「${DECISION_NAME[d]}」，Shawn 会看到`));
+            }}
             className={`h-12 rounded-xl border-2 px-5 text-[16px] font-bold disabled:opacity-50 ${item.decision === d ? TONE[d] : 'border-[var(--line)] bg-white text-[var(--ink)]'}`}
           >
             {DECISION_NAME[d]}
@@ -237,9 +268,16 @@ export default function ReviewItems({ kind, items, isAdmin, company, onItems, pi
   const [picked, setPicked] = useState<string | null>(pick);
   const [filter, setFilter] = useState<Filter | null>(pick ? 'all' : null);
   const [category, setCategory] = useState('');
+  const [sort, setSort] = useState<Sort>('no');
+  const [minStars, setMinStars] = useState(0);
+  // 这次动过的话题：表态、打星以后就算不合筛选了也先留在原处，换筛选时才收起
+  const [kept, setKept] = useState<Set<string>>(new Set());
+  const refilter = (fn: () => void) => { setKept(new Set()); fn(); };
   const act = async (body: object, done?: string): Promise<boolean> => {
     // 表态以后这一篇可能从当前筛选里移走：右边先停在这一篇，等客户自己点下一篇
     if (current) setPicked((p) => p ?? current.id);
+    const bid = (body as { id?: unknown }).id;
+    if (typeof bid === 'string') setKept((k) => (k.has(bid) ? k : new Set(k).add(bid)));
     try {
       const r = await studioFetch<Reply>('/api/studio/review-items', send('POST', body));
       onItems(r.items);
@@ -259,6 +297,10 @@ export default function ReviewItems({ kind, items, isAdmin, company, onItems, pi
     ? list.find((i) => i.id === picked) ?? null
     : list.find((i) => i.id === picked) ?? visible[0] ?? list.find((i) => !i.archived) ?? list[0] ?? null;
   const openTopics = list.filter((i) => !i.archived);
+  // 话题栏：按状态、系列、星级筛，再排序
+  const topicCats = categoriesOf(openTopics);
+  const topicCounts = filterCounts(inCat);
+  const shownTopics = sortTopics(inCat.filter((i) => !i.archived && ((matchesFilter(i, shownFilter) && (i.stars ?? 0) >= minStars) || kept.has(i.id))), sort);
   const doneTopics = list.filter((i) => i.archived);
 
   return (
@@ -304,7 +346,47 @@ export default function ReviewItems({ kind, items, isAdmin, company, onItems, pi
       {kind === 'topic' && list.length > 0 && openTopics.length === 0 && (
         <p className="rounded-2xl bg-[var(--bg-raised)] p-6 text-center text-[15px] text-[var(--muted)]">话题都处理完了。新的话题加进来会出现在这里。</p>
       )}
-      {kind === 'topic' && openTopics.map((item) => <Card key={item.id} item={item} isAdmin={isAdmin} act={act} />)}
+      {kind === 'topic' && openTopics.length > 0 && (
+        <section aria-label="筛选和排序" className="sticky top-0 z-10 flex flex-col gap-2.5 rounded-2xl bg-[var(--bg-raised)] p-4 shadow-sm">
+          <div role="group" aria-label="按状态筛" className="flex flex-wrap gap-1.5">
+            {FILTERS.map((f) => (
+              <button key={f} type="button" aria-pressed={shownFilter === f} disabled={topicCounts[f] === 0 && shownFilter !== f} onClick={() => refilter(() => setFilter(f))}
+                className={`h-9 rounded-lg border-[1.5px] px-2.5 text-[13px] disabled:opacity-40 ${shownFilter === f ? 'border-[var(--accent)] bg-[var(--accent-tint)] font-bold text-[var(--accent)]' : 'border-[var(--line)] bg-white'}`}>
+                {FILTER_NAME[f]} {topicCounts[f]}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            {topicCats.length >= 2 && (
+              <label className="flex flex-col gap-1 text-[13px] text-[var(--muted)]">
+                系列
+                <select value={category} onChange={(e) => { const v = e.target.value; refilter(() => setCategory(v)); }} className="h-10 rounded-xl border-[1.5px] border-[#8A9690] bg-white px-3 text-[15px] text-[var(--ink)]">
+                  <option value="">全部系列</option>
+                  {topicCats.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </label>
+            )}
+            <label className="flex flex-col gap-1 text-[13px] text-[var(--muted)]">
+              星级
+              <select value={minStars} onChange={(e) => { const v = Number(e.target.value); refilter(() => setMinStars(v)); }} className="h-10 rounded-xl border-[1.5px] border-[#8A9690] bg-white px-3 text-[15px] text-[var(--ink)]">
+                <option value={0}>不限</option>
+                {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n === 5 ? '5 星' : `${n} 星以上`}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[13px] text-[var(--muted)]">
+              排序
+              <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-10 rounded-xl border-[1.5px] border-[#8A9690] bg-white px-3 text-[15px] text-[var(--ink)]">
+                {SORTS.map((x) => <option key={x} value={x}>{SORT_NAME[x]}</option>)}
+              </select>
+            </label>
+            <span className="ml-auto self-center text-[13px] text-[var(--muted)]">显示 {shownTopics.length} / {openTopics.length} 个</span>
+          </div>
+        </section>
+      )}
+      {kind === 'topic' && openTopics.length > 0 && shownTopics.length === 0 && (
+        <p className="rounded-2xl bg-[var(--bg-raised)] p-6 text-center text-[15px] text-[var(--muted)]">这个筛选下没有话题，换个条件看看。</p>
+      )}
+      {kind === 'topic' && shownTopics.map((item) => <Card key={item.id} item={item} isAdmin={isAdmin} act={act} />)}
       {kind === 'topic' && <DoneTopics list={doneTopics} articles={items.filter((i) => i.kind === 'article')} isAdmin={isAdmin} act={act} onOpen={onOpenArticle} />}
       {kind === 'article' && list.length > 0 && !current && (
         <ArticleIndex

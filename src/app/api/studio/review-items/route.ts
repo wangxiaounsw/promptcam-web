@@ -3,7 +3,7 @@ import { admin } from '@/lib/auth';
 import { mailReviewItem } from '@/lib/mail';
 import { PRIVATE_BUCKET } from '@/lib/studio/audio';
 import { cleanItemBody,
-  ARCHIVED_ERROR, DECISION_NAME, KIND_NAME, archiveReason, cleanDecision, cleanNote, cleanSources, isKind, parseTopics,
+  ARCHIVED_ERROR, DECISION_NAME, KIND_NAME, archiveReason, cleanDecision, cleanNote, cleanStars, cleanSources, isKind, parseTopics,
   type Decision, type ItemKind, type ReviewItem,
 } from '@/lib/studio/review-items';
 import { json, peopleById, requireStudioUser, type StudioUser } from '@/lib/studio/server';
@@ -17,6 +17,7 @@ export const runtime = 'nodejs';
  *   GET                                         → 正在看的这家公司的全部条目，带各自的意见
  *   POST { action: 'decide', id, decision }     → 同意 / 不同意 / 以后再说；decision 传 null 是撤回
  *   POST { action: 'note', id, body }           → 加一条意见（可以加很多条）
+ *   POST { action: 'stars', id, stars }         → 话题打星 1-5（有多感兴趣）；0 或 null 清掉。不发信
  *   POST { action: 'check', id, key, ok, note } → 文章里一句 [L]：ok true「对」、false「不对」（note 写哪里不对，也记成一条意见）、null 撤回
  *   POST { action: 'add', topics }              → 管理员加话题，一行一个（标题｜说明）
  *   POST { action: 'remove', id }               → 管理员删一条
@@ -27,13 +28,14 @@ export const runtime = 'nodejs';
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ITEM = 'id, kind, title, body, body_zh, sources, images, decision, decided_at, decided_by, position, created_at, category, done_ref, archived_at, ref, web_published_at, web_cover, web_cover_tall, l_checks';
+const ITEM = 'id, kind, title, body, body_zh, sources, images, decision, decided_at, decided_by, position, created_at, category, done_ref, archived_at, ref, web_published_at, web_cover, web_cover_tall, l_checks, stars';
 
 type Row = {
   id: string; kind: ItemKind; title: string; body: string; body_zh: string | null; sources: unknown; images: unknown; decision: Decision | null;
   decided_at: string | null; decided_by: string | null; position: number; created_at: string;
   category: string | null; done_ref: string | null; archived_at: string | null; ref: string | null;
   web_published_at: string | null; web_cover: string | null; web_cover_tall: string | null; l_checks: unknown;
+  stars: number | null;
 };
 
 const reasonOf = (r: Row, latestDirectionId: string | null) =>
@@ -86,6 +88,7 @@ async function load(orgId: string, userId: string): Promise<ReviewItem[] | null>
     decision: r.decision, decidedAt: r.decided_at, decidedBy: name(r.decided_by) || null,
     notes: notes.filter((n) => n.item_id === r.id).map((n) => ({ id: n.id, body: n.body, createdAt: n.created_at, author: name(n.author_id) || 'Shawn', mine: n.author_id === userId })),
     claims: (checks.get(r.id) ?? []).map((c) => ({ ...c, by: name(c.by) || null })),
+    no: r.position, stars: r.stars ?? null,
     category: r.category, doneRef: r.done_ref, ref: r.ref, webOn: r.kind === 'article' ? r.web_published_at : null,
     covers: r.kind === 'article' ? { wide: coverOf(r.web_cover), tall: coverOf(r.web_cover_tall) } : null, archived: reasonOf(r, latestDir),
   }));
@@ -222,6 +225,15 @@ export async function POST(request: NextRequest) {
     } else if (ok === true && claims.every((c) => c.key === claim.key || next[c.key]?.ok === true)) {
       await tell(g, item, `确认完了标出来的 ${claims.length} 句`, null);
     }
+    return respond(g);
+  }
+
+  if (body.action === 'stars') {
+    if (item.kind !== 'topic') return json({ error: '只有话题能打星' }, 400);
+    const st = cleanStars(body.stars);
+    if (st.error !== null) return json({ error: st.error }, 400);
+    const { error } = await db.from('review_items').update({ stars: st.value, updated_at: new Date().toISOString() }).eq('id', id).eq('org_id', g.orgId);
+    if (error) return json({ error: '没保存上，稍后再试' }, 502);
     return respond(g);
   }
 

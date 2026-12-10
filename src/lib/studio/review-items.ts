@@ -29,6 +29,10 @@ export type ReviewItem = {
   notes: ItemNote[];
   /** 文章的分类（车贷 / 生意用车和 GST / 生意贷款），左边列表按它筛；没有是 null */
   category: string | null;
+  /** 话题的编号（数据库里的 position），和制作台「话题管理」里的编号一致 */
+  no: number;
+  /** 话题打的星（1-5，有多感兴趣）；没打是 null */
+  stars: number | null;
   /** 话题写成了哪一集（如 ep07） */
   doneRef: string | null;
   /** 文章、图文是哪一集（如 ep07），制作台推的时候写的 */
@@ -105,6 +109,25 @@ export const categoriesOf = (items: { category: string | null }[]): string[] =>
 type Result<T> = { value: T; error: null } | { value: null; error: string };
 
 export const isKind = (v: unknown): v is ItemKind => (ITEM_KINDS as readonly unknown[]).includes(v);
+
+/** 话题栏的排序 */
+export const SORTS = ['no', 'stars', 'new'] as const;
+export type Sort = (typeof SORTS)[number];
+export const SORT_NAME: Record<Sort, string> = { no: '按编号', stars: '星多的在前', new: '新加的在前' };
+
+/** 话题排序：星级相同（或都没打）时按编号 */
+export function sortTopics<T extends { no: number; stars: number | null }>(items: T[], s: Sort): T[] {
+  const out = [...items];
+  if (s === 'no') return out.sort((a, b) => a.no - b.no);
+  if (s === 'new') return out.sort((a, b) => b.no - a.no);
+  return out.sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0) || a.no - b.no);
+}
+
+/** 星级：1-5 的整数；null 或 0 = 清掉 */
+export function cleanStars(v: unknown): Result<number | null> {
+  if (v === null || v === 0 || v === '') return { value: null, error: null };
+  return Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5 ? { value: v as number, error: null } : { value: null, error: '星级只能是 1 到 5' };
+}
 
 /** null = 撤回表态 */
 export function cleanDecision(v: unknown): Result<Decision | null> {
