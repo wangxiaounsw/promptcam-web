@@ -82,6 +82,8 @@ export type OrgOption = { id: string; name: string; is_active: boolean; members:
 export type StudioMe = {
   me: Person;
   ownOrgId: string | null;
+  /** 自己所属的公司（管理员切到别家也不变）。null = 没挂公司；没有这一项 = 名字没查到，先不显示 */
+  ownOrg?: { id: string; name: string } | null;
   viewing: { id: string; name: string } | null;
   /** 正在看的这家有送审的稿子（由 Fordexa 代写）：菜单给审稿那一套，不给口播库和灵感库 */
   reviewOnly?: boolean;

@@ -35,6 +35,8 @@ export default function ProfileCard() {
   const [editing, setEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
   if (!ctx) return null;
+  // 所属公司：自己的那家，不是管理员正在看的那家。名字没查到（undefined）时这一行不显示
+  const company = ctx.ownOrgId === null ? '未加入' : ctx.ownOrg?.name;
 
   const upload = async (file: File) => {
     setUploading(true);
@@ -113,6 +115,11 @@ export default function ProfileCard() {
             <span className="truncate text-[19px] font-bold">{name || ctx.me.name}</span>
             <span className="shrink-0 text-[13px] font-medium text-[var(--accent)]">改名字</span>
           </button>
+        )}
+        {company && (
+          <p title={company} className="mb-1.5 line-clamp-2 break-words text-[15px] leading-snug text-[var(--muted)]">
+            所属公司：<span className={ctx.ownOrgId ? 'font-medium text-[var(--ink)]' : undefined}>{company}</span>
+          </p>
         )}
         <p className="text-[13px] text-[var(--muted)]">日历和修改记录里显示这个名字和头像。点头像换一张。</p>
       </div>
