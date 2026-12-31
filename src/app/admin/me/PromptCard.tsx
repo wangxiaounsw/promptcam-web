@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { errorText, send, studioFetch } from '../api';
-import { showToast } from '../ui';
+import { LoadFailed, showToast } from '../ui';
 
 /**
  * 写稿提示词：我所在公司那条。平时收着（一行说明 + 「看提示词」）；展开是只读的，
@@ -29,13 +29,17 @@ export default function PromptCard() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
 
-  const load = () =>
-    studioFetch<Info>('/api/studio/prompt')
+  const [failed, setFailed] = useState(false);
+  const load = () => {
+    setFailed(false);
+    return studioFetch<Info>('/api/studio/prompt')
       .then((d) => {
         setInfo(d);
         setDraft(d.prompt);
       })
-      .catch((e) => showToast(errorText(e)));
+      // 已经有内容时读失败：内容留着，只提示一句
+      .catch(() => (info ? showToast('没读到最新的，显示的还是刚才的') : setFailed(true)));
+  };
   useEffect(() => {
     load();
   }, []);
@@ -55,6 +59,7 @@ export default function PromptCard() {
     }
   };
 
+  if (!info && failed) return <LoadFailed onRetry={load} className="" />;
   if (!info) return <div className="h-40 animate-pulse rounded-2xl bg-[var(--row-line)]" />;
   const changed = draft.trim() !== info.prompt.trim();
 

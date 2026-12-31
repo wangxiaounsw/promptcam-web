@@ -5,7 +5,8 @@ import type { PostNote } from '@/lib/studio/posts-db';
 import type { ReviewLine, ReviewScript } from '@/lib/studio/review';
 import { waitingCount, type ReviewItem } from '@/lib/studio/review-items';
 import { errorText, send, studioFetch } from '../api';
-import { showToast } from '../ui';
+import { leaveOk, useUnsaved } from '../leave';
+import { LoadFailed, showToast } from '../ui';
 import ReviewAudio from './ReviewAudio';
 import ReviewItems from './ReviewItems';
 
@@ -45,10 +46,13 @@ function Line({ line }: { line: ReviewLine }) {
 function Editor({ text, onSave, onCancel }: { text: string; onSave: (body: string) => Promise<boolean>; onCancel: () => void }) {
   const [draft, setDraft] = useState(text);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useUnsaved(draft !== text);
   const save = async () => {
     setBusy(true);
     const ok = await onSave(draft);
     setBusy(false);
+    setFailed(!ok);
     if (ok) onCancel();
   };
   return (
@@ -62,6 +66,11 @@ function Editor({ text, onSave, onCancel }: { text: string; onSave: (body: strin
         className="w-full resize-y rounded-xl border-2 border-[var(--accent)] bg-white px-3.5 py-3 text-[16px] leading-[1.7] outline-none"
       />
       <p className="text-[13px] leading-[1.6] text-[var(--muted)]">一句一行，段和段之间空一行。原来的写法会留着，保存后改过的句子会标出来；改过的句子中文稍后更新。</p>
+      {failed && (
+        <p role="alert" className="rounded-xl bg-[#FBE9E7] px-3.5 py-2.5 text-[15px] leading-[1.6] text-[#b3261e]">
+          没存上，字还在上面。看一下网络，再点一次「保存」。
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={busy || !draft.trim() || draft === text} onClick={save} className="h-12 rounded-xl bg-[var(--accent)] px-6 text-[16px] font-bold text-white disabled:opacity-40">
           {busy ? '保存中…' : '保存'}
@@ -85,6 +94,7 @@ function Notes({ scriptId, readOnly = false }: { scriptId: string; readOnly?: bo
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const base = `/api/studio/posts/${scriptId}/notes`;
+  useUnsaved(text.trim() !== '');
 
   useEffect(() => {
     let live = true;
@@ -148,7 +158,20 @@ function Notes({ scriptId, readOnly = false }: { scriptId: string; readOnly?: bo
 }
 
 /** readOnly：已经录了的稿子，只能看（没有修改全文、念一遍、确认和留意见） */
-function Script({ script, onChange, readOnly = false }: { script: ReviewScript; onChange: (s: ReviewScript) => void; readOnly?: boolean }) {
+function Script({
+  script,
+  onChange,
+  readOnly = false,
+  next = null,
+  onNext,
+}: {
+  script: ReviewScript;
+  onChange: (s: ReviewScript) => void;
+  readOnly?: boolean;
+  /** 还没确认的下一篇；没有就是都确认完了 */
+  next?: ReviewScript | null;
+  onNext?: (id: string) => void;
+}) {
   const [busy, setBusy] = useState(false);
 
   const [editing, setEditing] = useState(false);
@@ -161,8 +184,8 @@ function Script({ script, onChange, readOnly = false }: { script: ReviewScript; 
       onChange(r.script);
       showToast('保存了');
       return true;
-    } catch (e) {
-      showToast(errorText(e));
+    } catch {
+      // 编辑框里就地写「没存上」
       return false;
     }
   };
@@ -182,7 +205,7 @@ function Script({ script, onChange, readOnly = false }: { script: ReviewScript; 
 
   const approved = script.state === 'approved';
   return (
-    <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
+    <div id="review-script" className="flex min-w-0 flex-[999_1_560px] scroll-mt-4 flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <span className="text-[13px] text-[var(--muted)]">
           {script.episode ? `第 ${script.episode} 集 · ` : ''}{script.lines} 句
@@ -229,20 +252,30 @@ function Script({ script, onChange, readOnly = false }: { script: ReviewScript; 
       {!readOnly && <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl bg-[var(--bg-raised)] p-5">
         <div className="flex min-w-0 flex-[999_1_300px] flex-col gap-1">
           <strong className="text-[16px]">
-            {approved ? '这篇已确认' : script.state === 'changed' ? '确认之后这篇又改过，再确认一次？' : '这篇可以录了吗？'}
+            {approved ? (next ? '这篇已确认' : '这几篇都确认了') : script.state === 'changed' ? '确认之后这篇又改过，再确认一次？' : '这篇可以录了吗？'}
           </strong>
           <span className="text-[14px] leading-[1.6] text-[var(--muted)]">
             确认后还可以再改。录制当天如果现场又想改，Shawn 会当场更新，这里看到的始终是最新的一版。
           </span>
         </div>
         {approved ? (
-          <button type="button" disabled={busy} onClick={() => approve('unapprove')} className="h-12 rounded-2xl border-[1.5px] border-[#8A9690] bg-white px-5 text-[15px] disabled:opacity-40">
-            取消确认
-          </button>
+          <div className="flex w-full flex-col gap-2.5 md:w-auto md:max-w-[420px]">
+            {next && onNext && (
+              <button type="button" onClick={() => onNext(next.id)} className="flex min-h-14 items-center justify-center rounded-2xl bg-[var(--accent)] px-5 py-2 text-[17px] font-bold leading-[1.35] text-white">
+                <span>下一篇：<span lang="en">{next.title}</span></span>
+              </button>
+            )}
+            <button type="button" disabled={busy} onClick={() => approve('unapprove')} className="h-12 rounded-2xl border-[1.5px] border-[#8A9690] bg-white px-5 text-[15px] disabled:opacity-40">
+              取消确认
+            </button>
+          </div>
         ) : (
-          <button type="button" disabled={busy} onClick={() => approve('approve')} className="h-14 rounded-2xl bg-[var(--accent)] px-8 text-[17px] font-bold text-white disabled:opacity-40">
-            {busy ? '…' : '确认这篇'}
-          </button>
+          <div className="flex flex-col items-start gap-1.5">
+            {editing && <span className="text-[14px] font-medium text-[var(--viewing)]">先保存或点「不改了」</span>}
+            <button type="button" disabled={busy || editing} onClick={() => approve('approve')} className="h-14 rounded-2xl bg-[var(--accent)] px-8 text-[17px] font-bold text-white disabled:opacity-40">
+              {busy ? '…' : '确认这篇'}
+            </button>
+          </div>
         )}
       </div>}
     </div>
@@ -260,13 +293,17 @@ export default function ConfirmPage() {
   const [jump, setJump] = useState<string | null>(null);
 
   // 登录、切公司都由 /admin 的外壳管：切了公司这一页会整个重挂载，所以进来取一次就行
-  useEffect(() => {
+  const load = () => {
+    setError('');
     studioFetch<Data>('/api/studio/confirm')
       .then((d) => {
         setData(d);
         setSelected((d.scripts.find((s) => s.state !== 'approved') ?? d.scripts[0])?.id ?? null);
       })
       .catch((e) => setError(errorText(e)));
+  };
+  useEffect(() => {
+    load();
     // 话题和文章：取不到不挡口播稿那一栏
     studioFetch<{ items: ReviewItem[] }>('/api/studio/review-items').then((r) => setItems(r.items)).catch(() => setItems([]));
   }, []);
@@ -274,11 +311,25 @@ export default function ConfirmPage() {
   const onChange = (next: ReviewScript) =>
     setData((d) => (d ? { ...d, scripts: d.scripts.map((s) => (s.id === next.id ? next : s)) } : d));
 
+  /** 换一篇：有没保存的改动或没发的意见先问；手机宽（上下排）滚到正文，电脑宽不动 */
+  const pick = async (id: string) => {
+    if (id === selected) return;
+    if (!(await leaveOk())) return;
+    setSelected(id);
+    if (!window.matchMedia('(min-width: 768px)').matches) {
+      requestAnimationFrame(() => document.getElementById('review-script')?.scrollIntoView({ block: 'start' }));
+    }
+  };
+
   const recorded = data?.recorded ?? [];
   const current = data?.scripts.find((s) => s.id === selected) ?? null;
   const pastOne = current ? null : recorded.find((s) => s.id === selected) ?? null;
   const recordDay = dayText(current?.recordBy ?? null);
   const waiting = data?.scripts.filter((s) => s.state !== 'approved').length ?? 0;
+  // 下一篇：排在这篇后面、还没确认的；后面没有就从头找
+  const order = data?.scripts ?? [];
+  const at = order.findIndex((s) => s.id === selected);
+  const nextOne = [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0))].find((s) => s.state !== 'approved') ?? null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -323,7 +374,7 @@ export default function ConfirmPage() {
         />
       )}
       <div className={`flex-wrap items-start gap-6 ${tab === 'script' ? 'flex' : 'hidden'}`}>
-        {error && <p className="w-full rounded-2xl bg-[var(--bg-raised)] p-6 text-center text-[15px]">{error}</p>}
+        {error && <LoadFailed className="w-full" onRetry={load} />}
         {!data && !error && <div className="h-64 w-full animate-pulse rounded-2xl bg-[var(--row-line)]" />}
         {data && data.scripts.length === 0 && recorded.length === 0 && (
           <p className="w-full rounded-2xl bg-[var(--bg-raised)] p-6 text-center text-[15px] text-[var(--muted)]">
@@ -350,7 +401,7 @@ export default function ConfirmPage() {
                 <button
                   key={s.id}
                   type="button"
-                  onClick={() => setSelected(s.id)}
+                  onClick={() => void pick(s.id)}
                   aria-current={s.id === selected ? 'true' : undefined}
                   className={`flex flex-col gap-1 rounded-2xl border-2 bg-[var(--bg-raised)] px-4 py-3.5 text-left ${s.id === selected ? 'border-[var(--accent)]' : 'border-transparent'}`}
                 >
@@ -375,7 +426,7 @@ export default function ConfirmPage() {
                     <button
                       key={s.id}
                       type="button"
-                      onClick={() => setSelected(s.id)}
+                      onClick={() => void pick(s.id)}
                       aria-current={s.id === selected ? 'true' : undefined}
                       className={`flex flex-col gap-1 rounded-2xl border-2 bg-[var(--bg)] px-4 py-3.5 text-left ${s.id === selected ? 'border-[var(--accent)]' : 'border-transparent'}`}
                     >
@@ -387,7 +438,7 @@ export default function ConfirmPage() {
                 </>
               )}
             </nav>
-            {current && <Script key={current.id} script={current} onChange={onChange} />}
+            {current && <Script key={current.id} script={current} onChange={onChange} next={nextOne} onNext={(id) => void pick(id)} />}
             {pastOne && <Script key={pastOne.id} script={pastOne} onChange={() => undefined} readOnly />}
           </>
         )}

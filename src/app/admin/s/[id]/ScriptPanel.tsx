@@ -6,7 +6,8 @@ import { splitAppendix } from '@/lib/prompt-pick';
 import { diffSentences } from '@/lib/studio/script-diff';
 import type { Version } from '../../api';
 import AudioPreview from '../../AudioPreview';
-import { Pill } from '../../ui';
+import { leaveOk, useUnsaved } from '../../leave';
+import { LoadFailed, Pill } from '../../ui';
 import { useIsDesktop } from '../../useScripts';
 import CheckedBody from './CheckedBody';
 import ChangeLog from './ChangeLog';
@@ -133,10 +134,12 @@ export default function ScriptPanel({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [title, setTitle] = useState('');
+  const [saveFailed, setSaveFailed] = useState(false);
 
   useEffect(() => {
     setTab('body');
     setEditing(false);
+    setSaveFailed(false);
     setCompareWith(null);
   }, [id]);
 
@@ -158,7 +161,11 @@ export default function ScriptPanel({
     setTitle(scriptTitle ?? '');
   }, [scriptId, scriptBody, scriptTitle]);
 
+  // 正在改、而且和存着的不一样：离开前要问
+  useUnsaved(editing && script != null && draft !== script.body);
+
   if (ed.missing) return <p className="mt-10 text-center text-[var(--muted)]">找不到这条稿子（可能已归档或删除）。</p>;
+  if ((!script || !prompt) && ed.failed) return <LoadFailed onRetry={ed.reload} />;
   if (!script || !prompt) return <div className="mt-4 h-64 animate-pulse rounded-2xl bg-[var(--row-line)]" />;
 
   const inUse = [...versions].reverse().find((v) => v.body === script.body) ?? null;
@@ -214,7 +221,7 @@ export default function ScriptPanel({
 
         {canGenerate ? (
           <div className="mt-4">
-            <VersionTabs versions={versions} current={tab} inUseId={inUse?.id ?? null} onSelect={(t) => { setTab(t); setEditing(false); }} />
+            <VersionTabs versions={versions} current={tab} inUseId={inUse?.id ?? null} onSelect={async (t) => { if (!(await leaveOk())) return; setTab(t); setEditing(false); setSaveFailed(false); }} />
             {!generated.length && (
               <button
                 type="button"
@@ -245,16 +252,26 @@ export default function ScriptPanel({
               ) : (
                 <CheckedBody body={script.body} checks={script.checks} checking={ed.reviewing === 'body'} onRetry={() => ed.review({ scriptId: id })} />
               )}
+              {editing && saveFailed && (
+                <p role="alert" className="mt-3 rounded-xl bg-[#FBE9E7] px-3.5 py-2.5 text-[15px] leading-[1.6] text-[#b3261e]">
+                  没存上，字还在上面。看一下网络，再点一次「保存」。
+                </p>
+              )}
               {editing ? (
                 <div className="mt-4 flex gap-2.5">
-                  <button type="button" onClick={() => { setDraft(script.body); setEditing(false); }} className="h-14 flex-1 rounded-2xl border-[1.5px] border-[#8A9690] text-[17px] font-medium">取消</button>
+                  <button type="button" onClick={() => { setDraft(script.body); setEditing(false); setSaveFailed(false); }} className="h-14 flex-1 rounded-2xl border-[1.5px] border-[#8A9690] text-[17px] font-medium">取消</button>
                   <button
                     type="button"
                     disabled={ed.busy === 'save' || !draft.trim()}
-                    onClick={async () => { await ed.save({ body: draft }); setEditing(false); }}
+                    onClick={async () => {
+                      // 存上了才关编辑框；没存上留在这里，字不动
+                      const ok = await ed.save({ body: draft }, { quiet: true });
+                      setSaveFailed(!ok);
+                      if (ok) setEditing(false);
+                    }}
                     className="h-14 flex-1 rounded-2xl bg-[var(--accent)] text-[17px] font-bold text-white disabled:opacity-40"
                   >
-                    保存
+                    {ed.busy === 'save' ? '保存中…' : '保存'}
                   </button>
                 </div>
               ) : (

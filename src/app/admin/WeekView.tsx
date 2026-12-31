@@ -21,6 +21,8 @@ type Props = {
   selectedId?: string | null;
   onOpen?: (id: string) => void;
   onPatch: (id: string, change: ScriptPatch) => void;
+  /** 标为已录：存成功后提示里带「撤销」 */
+  onMarkRecorded: (s: StudioScript) => void;
 };
 
 /** 'YYYY-MM-DD' → 'M/D' */
@@ -43,6 +45,7 @@ function OpenLink({ id, onOpen, className, children }: { id: string; onOpen?: (i
     <Link
       href={`/admin/s/${id}`}
       className={className}
+      data-no-guard={onOpen ? '' : undefined}
       onClick={(e) => {
         if (onOpen) {
           e.preventDefault();
@@ -108,6 +111,9 @@ export default function WeekView(props: Props) {
   const days = Object.entries(g.days).filter(([, list]) => list.length);
   const thisWeek = days.flatMap(([, list]) => list).filter((s) => s.status === 'ready').length + g.overdue.length;
   const next = g.next;
+  // 大卡片上那条不在下面的列表里再出现一遍
+  const overdue = g.overdue.filter((s) => s.id !== next?.id);
+  const dayLists = days.map(([day, list]) => [day, list.filter((s) => s.id !== next?.id)] as const).filter(([, list]) => list.length);
 
   return (
     <div>
@@ -140,8 +146,8 @@ export default function WeekView(props: Props) {
           <p className="mt-1.5 line-clamp-2 text-[15px] leading-relaxed text-[var(--muted)]">{next.body}</p>
           <div className="mt-4 flex gap-2.5">
             <PlayButton scriptId={next.id} chars={next.body.length} size="wide" />
-            <button type="button" onClick={() => onPatch(next.id, { status: 'recorded' })} className="h-14 flex-1 rounded-2xl bg-[var(--accent)] text-[17px] font-bold text-white">
-              ✓ 已录
+            <button type="button" onClick={() => props.onMarkRecorded(next)} className="h-14 flex-1 rounded-2xl bg-[var(--accent)] text-[17px] font-bold text-white">
+              标为已录
             </button>
           </div>
           <OpenLink id={next.id} onOpen={props.onOpen} className="flex h-11 items-center justify-center text-[15px] font-medium text-[var(--accent)]">
@@ -150,12 +156,12 @@ export default function WeekView(props: Props) {
         </section>
       )}
 
-      {g.overdue.length > 0 && (
+      {overdue.length > 0 && (
         <Group label="已过期" red>
-          {g.overdue.map((s) => <Row key={s.id} s={s} props={props} />)}
+          {overdue.map((s) => <Row key={s.id} s={s} props={props} />)}
         </Group>
       )}
-      {days.map(([day, list]) => (
+      {dayLists.map(([day, list]) => (
         <Group key={day} label={dayLabel(day, today)}>
           {list.map((s) => <Row key={s.id} s={s} props={props} />)}
         </Group>

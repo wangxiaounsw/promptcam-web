@@ -31,8 +31,10 @@ export function useScriptEditor(id: string, onChanged?: () => void) {
   const [busy, setBusy] = useState<'generate' | 'save' | null>(null);
   const [drafting, setDrafting] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
+    setFailed(false);
     try {
       const [list, p] = await Promise.all([
         studioFetch<{ scripts: StudioScript[]; industry: string | null }>('/api/studio/scripts'),
@@ -46,8 +48,9 @@ export function useScriptEditor(id: string, onChanged?: () => void) {
       setIndustry(list.industry ?? null);
       setScript(s);
       setMissing(!s);
-    } catch (e) {
-      showToast(errorText(e));
+    } catch {
+      // 页面上换成一句话 + 再试一次（见 ScriptPanel）
+      setFailed(true);
     }
   }, [id]);
 
@@ -61,9 +64,10 @@ export function useScriptEditor(id: string, onChanged?: () => void) {
     setScript((s) => (s ? { ...s, ...patch } : s));
   }, []);
 
+  /** 返回有没有存上。quiet：失败时不弹提示条，调用的地方自己就地写明 */
   const save = useCallback(
-    async (change: ScriptPatch) => {
-      if (!script) return;
+    async (change: ScriptPatch, opts?: { quiet?: boolean }): Promise<boolean> => {
+      if (!script) return false;
       setBusy('save');
       try {
         await studioFetch('/api/studio/scripts', send('PATCH', { id, ...change }));
@@ -78,8 +82,10 @@ export function useScriptEditor(id: string, onChanged?: () => void) {
         }
         if (bodyChanged) forgetAudio({ scriptId: id });
         onChanged?.();
+        return true;
       } catch (e) {
-        showToast(errorText(e));
+        if (!opts?.quiet) showToast(errorText(e));
+        return false;
       } finally {
         setBusy(null);
       }
@@ -186,5 +192,5 @@ export function useScriptEditor(id: string, onChanged?: () => void) {
     }
   }, []);
 
-  return { script, industry, missing, versions, prompt, busy, reviewing, drafting, save, applyServer, generate, review, adoptVersion, savePrompt, reload: load };
+  return { script, industry, missing, failed, versions, prompt, busy, reviewing, drafting, save, applyServer, generate, review, adoptVersion, savePrompt, reload: load };
 }

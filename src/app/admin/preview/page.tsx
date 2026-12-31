@@ -5,7 +5,7 @@ import { DEFAULT_LOOK, cleanLook, keepUrls, splitList, type ShowcaseData, type S
 import { errorText, send, studioFetch, studioHeaders, studioToken } from '../api';
 import type { StudioScript } from '../api';
 import { useStudioMe } from '../studio-me';
-import { showToast } from '../ui';
+import { LoadFailed, showToast } from '../ui';
 import Cover, { COVER_STYLES, STYLE_NAME } from './Cover';
 import NotesEditor from './NotesEditor';
 import Phone from './Phone';
@@ -93,6 +93,8 @@ export default function ShowcasePage() {
   const [data, setData] = useState<ShowcaseData | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [uploading, setUploading] = useState<ImageKind | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const dirty = useRef(false);
   const phoneBox = useRef<HTMLDivElement>(null);
   const scale = usePhoneScale(phoneBox);
@@ -138,8 +140,8 @@ export default function ShowcasePage() {
           save({ look: moved });
         }
       })
-      .catch((e) => showToast(errorText(e)));
-  }, []);
+      .catch(() => setFailed(true));
+  }, [tries]);
 
   // 停笔 0.8 秒后保存；名字清空时不存，等填上。保存排队发，后改的一定后到
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -181,7 +183,6 @@ export default function ShowcasePage() {
     const t = setTimeout(() => saveProfile(draft), 800);
     return () => clearTimeout(t);
     // saveProfile 只读 ref 和 setter，不用跟着重建
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
   // 离开页面（或切换公司）时，还没存的改动用 keepalive 补存一次
   useEffect(
@@ -219,6 +220,7 @@ export default function ShowcasePage() {
     }
   };
 
+  if ((!data || !draft) && failed) return <LoadFailed className="mt-10" onRetry={() => { setFailed(false); setTries((n) => n + 1); }} />;
   if (!data || !draft) return <div className="mt-10 h-40 animate-pulse rounded-2xl bg-[var(--row-line)]" />;
   const text = (k: keyof Draft, l: string, max?: number) => (
     <label className={label}>{l}<input className={field} value={String(draft[k])} maxLength={max} onChange={(e) => edit(k, e.target.value)} /></label>

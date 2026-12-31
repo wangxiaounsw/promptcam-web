@@ -9,6 +9,7 @@ import FeedbackSheet from './FeedbackSheet';
 import { writeHomeHint } from './home-hint';
 import { OrgSelect, ViewingBanner } from './OrgSwitcher';
 import { MeContext, type StudioMeContext } from './studio-me';
+import { LeaveGuard } from './leave';
 import { Toaster } from './ui';
 import { bindUser, prefetchMonth } from './calendar/monthStore';
 import { pathAfterSwitch, readViewing, writeViewing } from './viewing';
@@ -177,6 +178,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
         </div>
 
         <Toaster />
+        <LeaveGuard />
         {gate === 'open' && !feedback && (
           <button
             type="button"

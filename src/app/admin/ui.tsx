@@ -32,6 +32,23 @@ export function showToast(text: string, action?: Toast['action']) {
   }, action ? 6000 : 3500);
 }
 
+function dismissToast(id: number) {
+  toasts = toasts.filter((x) => x.id !== id);
+  toastListeners.forEach((l) => l(toasts));
+}
+
+/** 第一次读就没读出来：一句话 + 再试一次（已经有内容、只是刷新失败的不用这个，保留内容） */
+export function LoadFailed({ onRetry, className = 'mt-4' }: { onRetry: () => void; className?: string }) {
+  return (
+    <div role="alert" className={`flex flex-col items-center gap-3 rounded-2xl bg-[var(--bg-raised)] px-5 py-8 text-center ${className}`}>
+      <p className="text-[16px]">没读出来，可能是网络不好。</p>
+      <button type="button" onClick={onRetry} className="h-12 rounded-2xl border-[1.5px] border-[var(--accent)] px-6 text-[16px] font-bold text-[var(--accent)]">
+        再试一次
+      </button>
+    </div>
+  );
+}
+
 export function Toaster() {
   const [list, setList] = useState(toasts);
   useEffect(() => {
@@ -47,7 +64,7 @@ export function Toaster() {
         <div key={t.id} role="status" className="pointer-events-auto flex min-h-12 w-full max-w-md items-center gap-3 rounded-xl bg-[var(--ink)] px-4 text-[15px] text-white shadow-lg">
           <span className="flex-1 py-3">{t.text}</span>
           {t.action && (
-            <button type="button" onClick={t.action.run} className="h-11 shrink-0 font-bold text-[#7BE3A6]">
+            <button type="button" onClick={() => { dismissToast(t.id); t.action?.run(); }} className="h-11 shrink-0 font-bold text-[#7BE3A6]">
               {t.action.label}
             </button>
           )}

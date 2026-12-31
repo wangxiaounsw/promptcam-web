@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { errorText, send, studioFetch, studioHeaders, studioToken } from '../api';
-import { Pill, showToast } from '../ui';
+import { LoadFailed, Pill, showToast } from '../ui';
 
 /**
  * 灵感库：Fordexa 的公共选题。一篇文章下面挂几条口播，按单条「拉到我这里」——
@@ -129,10 +129,16 @@ export default function StudioIdeas() {
   const [q, setQ] = useState('');
   const [claims, setClaims] = useState<Record<string, Claim>>({});
 
-  useEffect(() => {
+  const [failed, setFailed] = useState(false);
+  const load = () => {
+    setFailed(false);
     authedGet<{ ideas: Idea[] }>('/api/ideas')
       .then((d) => setIdeas(d.ideas))
-      .catch((e) => showToast(errorText(e)));
+      .catch(() => setFailed(true));
+  };
+
+  useEffect(() => {
+    load();
     // 占用状态拿不到不挡路：拉的时候服务端照样会按占用处理
     studioFetch<{ claims: Record<string, Claim> }>('/api/studio/claims')
       .then((d) => setClaims(d.claims))
@@ -155,7 +161,9 @@ export default function StudioIdeas() {
         className="mt-2 h-14 w-full rounded-2xl border-[1.5px] border-[#8A9690] bg-white px-4 text-base outline-none focus:border-[var(--accent)]"
       />
       <div className="mt-3 flex flex-col gap-3">
-        {ideas === null ? (
+        {ideas === null && failed ? (
+          <LoadFailed onRetry={load} className="" />
+        ) : ideas === null ? (
           <div className="h-32 animate-pulse rounded-2xl bg-[var(--row-line)]" />
         ) : shown.length ? (
           shown.map((i) => <IdeaCard key={i.code} idea={i} claims={claims} />)

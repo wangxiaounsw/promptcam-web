@@ -58,3 +58,18 @@ npx tsc --noEmit    # 类型检查
 
 - 推到 `main` 就由 Vercel 自动上线（Shawn 的说法，仓库里只有 `vercel.json` 指定了区域），客户马上看到。**没有 Shawn 同意不提交、不推送。**
 - 云端这份的本地 `main` 没配上游分支：更新用 `git fetch` 再 `git merge --ff-only origin/main`。
+
+## 工作台里两处容易踩的（2026-12-31）
+
+**离开前提醒「不保存就离开？」**（`src/app/admin/leave.tsx`）
+- 哪里有没保存的字，就在那个组件里调 `useUnsaved(有没有改动)` 登记；组件关了自动注销。
+- 页面内换内容（点另一篇、切页签）之前先 `await leaveOk()`，返回 false 就别换。
+- `<LeaveGuard />` 挂在 `StudioShell.tsx`，统一拦：点 `<a>` 链接、浏览器后退（有改动时往历史里垫一格）、刷新和关页面（只能用浏览器自带的提示，字改不了）。
+- 自己处理点击、不真跳转的 `<a>` 要加 `data-no-guard`，否则会被当成离开再问一遍。
+- 保存失败不要关编辑框：`useScriptEditor` 的 `save()` 返回有没有存上，存上了才收起。
+
+**撤销「标为已录」要退回原来那一档**（`useScripts.ts` 的 `markRecorded` / `undoRecorded`）
+- 触发器 `scripts_before_update`（`supabase/migrations/20261029_scripts_calendar.sql`）：status 改成 recorded 时把 stage 推到 recorded；只把 status 改回 ready 时，stage 一律落到 final，原来是 draft、refining 的回不去。
+- 所以撤销不改 status，而是用日历接口 `PATCH /api/studio/posts/{id}`、`{edit:{stage: 点之前的 stage}}`：触发器看到只动了 stage，会自己把 status 带回 ready。不用动数据库。
+- 稿子接口 `PATCH /api/studio/scripts` 不收 stage。稿子页的「✓ 已录（改回待录）」开关走的还是只改 status，退回去是「定稿」。
+- 「已标为已录」要等存成功、重新读过列表之后再提示，不先在本地改。
