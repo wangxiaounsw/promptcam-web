@@ -54,6 +54,14 @@ npx tsc --noEmit    # 类型检查
 - 这个文件夹是活的：crontab 每小时从这里跑 `scripts/agent-sync-cron.sh`（悉尼 06 点那次真跑）；这台机器上可能还有别人开着的 `next dev`。切分支、动 `node_modules` 之前想一下。
 - 机器只有 8GB 内存，`next build` 吃紧时不跑。
 
+## 选题同步（Notion 选题库 → Doesworks 话题管理，2027-01-01）
+
+- crontab 每 10 分钟跑 `scripts/topic-sync-cron.sh`：选题库里 状态=要做、制作台编号为空 的行，建成 Doesworks 的话题（`review_items`，`ref` = Notion 页面 id），编号写回 Notion。只管新建，之后 Notion 再改不跟。
+- 看状态：`node scripts/topic-sync.mjs --status`；日志 `~/logs/topic-sync.log`。先看会建什么：`node scripts/topic-sync.mjs`（默认试跑，不写）。
+- 关掉：从 crontab 删掉那一行。
+- 连续失败 3 次或 Notion 没权限会自己停住并通知会长，之后不再跑。查清原因后 `node scripts/topic-sync.mjs --clear-halt`。
+- 密钥运行时从 `~/.env` 读（不是 `.env.local`）。
+
 ## 上线
 
 - 推到 `main` 就由 Vercel 自动上线（Shawn 的说法，仓库里只有 `vercel.json` 指定了区域），客户马上看到。**没有 Shawn 同意不提交、不推送。**
